@@ -1,0 +1,3158 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>LootScout — Compact Ambient Game Feed</title>
+
+    <!-- PWA & Apple Mobile Web App Meta Tags -->
+    <meta name="theme-color" content="#070707">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="LootScout">
+    <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%23070707'/%3E%3Ccircle cx='90' cy='90' r='58' fill='%23e11d48' opacity='0.28'/%3E%3Cpath d='M52 72h76a14 14 0 0114 14v22a14 14 0 01-14 14H52a14 14 0 01-14-14V86a14 14 0 0114-14zm16 14v18m-9-9h18m34-3a4 4 0 100 8 4 4 0 000-8zm12 8a4 4 0 100 8 4 4 0 000-8z' stroke='%23ffffff' stroke-width='7' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E">
+    <link rel="manifest" href='data:application/manifest+json,{"name":"LootScout Game Launcher","short_name":"LootScout","start_url":".","display":"standalone","background_color":"#070707","theme_color":"#070707","icons":[{"src":"data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 512 512%27%3E%3Crect width=%27512%27 height=%27512%27 rx=%27112%27 fill=%27%23070707%27/%3E%3Ccircle cx=%27256%27 cy=%27256%27 r=%27165%27 fill=%27%23e11d48%27 opacity=%270.3%27/%3E%3Cpath d=%27M148 205h216a40 40 0 0140 40v62a40 40 0 01-40 40H148a40 40 0 01-40-40v-62a40 40 0 0140-40zm45 40v52m-26-26h52m97-8a11 11 0 100 22 11 11 0 000-22zm34 22a11 11 0 100 22 11 11 0 000-22z%27 stroke=%27%23ffffff%27 stroke-width=%2720%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27 fill=%27none%27/%3E%3C/svg%3E","sizes":"512x512","type":"image/svg+xml","purpose":"any maskable"}]}'>
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        html, body {
+            background-color: #070707;
+            color: #ffffff;
+            overflow-x: hidden;
+        }
+
+        /* Clean custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 3px;
+            height: 3px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.16);
+            border-radius: 9999px;
+        }
+
+        /* 1. Dynamic Ambient Background Blobs (filter: blur(100px), slowly drifting) */
+        .ambient-blob {
+            position: fixed;
+            border-radius: 9999px;
+            filter: blur(100px);
+            -webkit-filter: blur(100px);
+            pointer-events: none;
+            transition: background-color 1s cubic-bezier(0.22, 1, 0.36, 1), opacity 1s ease;
+            will-change: transform, background-color;
+        }
+
+        @keyframes driftOne {
+            0%, 100% { transform: translate3d(-6%, -4%, 0) scale(1); }
+            50% { transform: translate3d(8%, 6%, 0) scale(1.08); }
+        }
+        @keyframes driftTwo {
+            0%, 100% { transform: translate3d(6%, -5%, 0) scale(1.04); }
+            50% { transform: translate3d(-7%, 7%, 0) scale(0.95); }
+        }
+        @keyframes driftThree {
+            0%, 100% { transform: translate3d(-3%, 6%, 0) scale(0.98); }
+            50% { transform: translate3d(6%, -6%, 0) scale(1.06); }
+        }
+
+        .blob-1 { animation: driftOne 16s ease-in-out infinite; }
+        .blob-2 { animation: driftTwo 20s ease-in-out infinite; }
+        .blob-3 { animation: driftThree 18s ease-in-out infinite; }
+
+        /* 2. Tight Lyrics-Style Focus Typography */
+        .lyric-row {
+            opacity: 0.55;
+            transition:
+                opacity 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+                transform 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+                background-color 0.25s ease;
+        }
+
+        .lyric-row:hover {
+            opacity: 0.85;
+            background-color: rgba(255, 255, 255, 0.04);
+        }
+
+        .lyric-row.is-active {
+            opacity: 1;
+            background-color: rgba(255, 255, 255, 0.08);
+        }
+
+        .lyric-row.is-active .row-title {
+            color: #ffffff;
+            text-shadow: 0 0 22px rgba(255, 255, 255, 0.45), 0 1px 10px rgba(0, 0, 0, 0.7);
+        }
+
+        /* 3-Column Library Cover Card */
+        .lib-cover-card {
+            transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.28s ease, border-color 0.28s ease;
+        }
+        .lib-cover-card:hover {
+            transform: translateY(-2px);
+        }
+        .lib-cover-card.is-active {
+            border-color: rgba(255, 255, 255, 0.75);
+            box-shadow: 0 0 24px rgba(255, 255, 255, 0.25);
+        }
+
+        /* Frosted Glass Surfaces */
+        .glass-card {
+            background: rgba(255, 255, 255, 0.06);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            border: 1px solid rgba(255, 255, 255, 0.11);
+            box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
+        }
+
+        .glass-dock {
+            background: rgba(14, 14, 18, 0.82);
+            backdrop-filter: blur(22px);
+            -webkit-backdrop-filter: blur(22px);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            box-shadow: 0 14px 36px rgba(0, 0, 0, 0.85);
+        }
+
+        .glass-sheet {
+            background: rgba(12, 12, 16, 0.90);
+            backdrop-filter: blur(28px);
+            -webkit-backdrop-filter: blur(28px);
+            border-top: 1px solid rgba(255, 255, 255, 0.16);
+            box-shadow: 0 -20px 60px rgba(0, 0, 0, 0.92);
+        }
+
+        .ghost-input {
+            background: rgba(255, 255, 255, 0.07);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            transition: all 0.2s ease;
+        }
+        .ghost-input:focus {
+            background: rgba(255, 255, 255, 0.12);
+            border-color: rgba(255, 255, 255, 0.55);
+            outline: none;
+        }
+
+        /* Slide-up Drawers Animation */
+        .drawer-overlay {
+            transition: opacity 0.28s ease, visibility 0.28s ease;
+        }
+        .drawer-sheet {
+            transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .drawer-overlay.is-open {
+            opacity: 1;
+            visibility: visible;
+        }
+        .drawer-overlay.is-open .drawer-sheet {
+            transform: translateY(0);
+        }
+    </style>
+</head>
+<body class="bg-[#070707] text-white font-sans antialiased min-h-screen relative selection:bg-white selection:text-black">
+
+    <!-- ===================================================================== -->
+    <!-- 1. DYNAMIC AMBIENT COLOR-BLEED BACKGROUND (#070707 + 3 Blurred Blobs) -->
+    <!-- ===================================================================== -->
+    <div id="ambientCanvas" class="fixed inset-0 z-0 overflow-hidden bg-[#070707]">
+        <div id="ambientBlob1" class="ambient-blob blob-1 w-[420px] h-[420px] top-[-6%] left-[12%] opacity-65" style="background-color: #e11d48;"></div>
+        <div id="ambientBlob2" class="ambient-blob blob-2 w-[380px] h-[380px] top-[34%] right-[-10%] opacity-55" style="background-color: #c2410c;"></div>
+        <div id="ambientBlob3" class="ambient-blob blob-3 w-[360px] h-[360px] bottom-[4%] left-[-8%] opacity-45" style="background-color: #450a0a;"></div>
+        <div class="absolute inset-0 bg-[radial-gradient(circle_at_50%_38%,transparent_15%,rgba(7,7,7,0.84)_90%)]"></div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- COMPACT MOBILE-FIRST SHELL (max-width: 480px centered on desktop)     -->
+    <!-- ===================================================================== -->
+    <div class="relative z-10 w-full max-w-[480px] mx-auto min-h-screen flex flex-col px-3.5 sm:px-4 pt-3.5 pb-28">
+
+        <!-- Micro Brand Header + Steam/Gemini Settings Button -->
+        <header class="flex items-center justify-between px-1 mb-2.5">
+            <div class="flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-white shadow-[0_0_10px_#fff]"></span>
+                <span class="text-[11px] font-mono font-bold uppercase tracking-[0.22em] text-white/75">
+                    LOOTSCOUT <span id="headerModeLabel" class="text-white/45">&bull; FOR YOU</span>
+                </span>
+            </div>
+            <div class="flex items-center gap-2">
+                <span id="headerCounterBadge" class="text-[11px] font-mono text-white/55">
+                    9 PICKS
+                </span>
+                <button
+                    id="openSettingsBtn"
+                    type="button"
+                    title="API & Steam Sync Settings"
+                    class="p-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white/80 hover:text-white transition"
+                >
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                    </svg>
+                </button>
+            </div>
+        </header>
+
+        <!-- ================================================================= -->
+        <!-- COMPACT TOP SPOTLIGHT (Horizontal Header Card)                    -->
+        <!-- ================================================================= -->
+        <section id="topSpotlightCard" class="glass-card rounded-2xl p-3 mb-3 transition-all duration-300 shrink-0">
+            <div class="flex items-center gap-3">
+                <div id="spotlightThumbWrapper" class="relative w-16 h-24 sm:w-20 sm:h-24 rounded-xl overflow-hidden shrink-0 shadow-lg bg-black/50">
+                    <div id="spotlightArtFallback" class="w-full h-full flex items-end p-2">
+                        <span id="spotlightArtInitials" class="text-lg font-black tracking-tighter text-white/90 drop-shadow">DC</span>
+                    </div>
+                    <img
+                        id="spotlightThumbImg"
+                        src=""
+                        alt=""
+                        class="hidden absolute inset-0 w-full h-full object-cover"
+                    />
+                    <span id="spotlightDiscountBadge" class="absolute top-1 left-1 text-[10px] font-mono font-extrabold px-1.5 py-0.5 rounded-md bg-black/75 backdrop-blur-md text-white">
+                        -50%
+                    </span>
+                </div>
+
+                <div class="flex-1 min-w-0">
+                    <div class="flex items-start justify-between gap-2">
+                        <h1 id="spotlightTitle" class="text-base sm:text-lg font-black tracking-tight text-white truncate leading-tight">
+                            Dead Cells
+                        </h1>
+                        <div class="text-right shrink-0 leading-none">
+                            <span id="spotlightPrice" class="text-sm sm:text-base font-mono font-black text-white">$12.49</span>
+                            <span id="spotlightOrigPrice" class="block text-[10px] font-mono text-white/40 line-through mt-0.5">$24.99</span>
+                        </div>
+                    </div>
+
+                    <p id="spotlightNote" class="text-xs text-white/75 leading-snug line-clamp-2 mt-1">
+                        Combines Hades' fluid weapon combat with Hollow Knight's interconnected biome exploration.
+                    </p>
+
+                    <div class="flex items-center justify-between gap-2 mt-2">
+                        <span id="spotlightTagLabel" class="text-[10px] font-mono uppercase tracking-wider text-white/55 truncate">
+                            98% MATCH &bull; ROGUELITE
+                        </span>
+
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <button
+                                id="spotlightInspectBtn"
+                                type="button"
+                                class="px-2.5 py-1 rounded-full bg-white/12 hover:bg-white/25 text-[11px] font-bold text-white transition"
+                            >
+                                Details
+                            </button>
+                            <button
+                                id="spotlightActionBtn"
+                                type="button"
+                                class="px-3 py-1 rounded-full bg-white text-black hover:bg-white/90 text-[11px] font-extrabold transition"
+                            >
+                                Watchlist
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================================================================= -->
+        <!-- GLOBAL FROSTED-GLASS SEARCH BAR + UNIFIED RESULTS OVERLAY         -->
+        <!-- ================================================================= -->
+        <section id="globalSearchWrapper" class="relative z-30 mb-3 shrink-0">
+            <div class="glass-card rounded-full px-3.5 py-2 flex items-center gap-2 focus-within:border-white/40 transition">
+                <svg class="w-4 h-4 text-white/50 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 104.5 4.5a7.5 7.5 0 0012.15 12.15z" />
+                </svg>
+                <input
+                    type="text"
+                    id="globalSearchInput"
+                    placeholder="Search library & live PC deals (Steam, GOG, Epic)..."
+                    autocomplete="off"
+                    class="w-full bg-transparent text-xs sm:text-sm text-white placeholder-white/40 focus:outline-none"
+                />
+                <span id="globalSearchSpinner" class="hidden w-3.5 h-3.5 rounded-full border-2 border-white/25 border-t-white animate-spin shrink-0"></span>
+                <button
+                    id="clearGlobalSearchBtn"
+                    type="button"
+                    class="hidden p-1 rounded-full bg-white/10 hover:bg-white/25 text-white/75 hover:text-white transition shrink-0"
+                    title="Clear search"
+                >
+                    <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Unified Split Results Overlay -->
+            <div id="globalSearchOverlay" class="hidden absolute left-0 right-0 top-[calc(100%+0.45rem)] glass-dock rounded-2xl max-h-[68vh] overflow-y-auto p-3 space-y-3 shadow-2xl border border-white/15">
+                <!-- Section 1: In Your Library -->
+                <div>
+                    <div class="flex items-center justify-between px-1 mb-1.5">
+                        <span class="text-[10px] font-mono font-bold uppercase tracking-[0.18em] text-white/55">
+                            In Your Library
+                        </span>
+                        <span id="searchLibCountBadge" class="text-[10px] font-mono text-white/45">0</span>
+                    </div>
+                    <div id="searchLibResultsList" class="space-y-1.5">
+                        <!-- Rendered via JS -->
+                    </div>
+                </div>
+
+                <!-- Section 2: Store Deals & Prices -->
+                <div class="pt-2 border-t border-white/10">
+                    <div class="flex items-center justify-between px-1 mb-1.5">
+                        <span class="text-[10px] font-mono font-bold uppercase tracking-[0.18em] text-white/55">
+                            Store Deals &amp; Prices
+                        </span>
+                        <span id="searchStoreStatusBadge" class="text-[10px] font-mono text-white/45">Steam &bull; GOG &bull; Epic</span>
+                    </div>
+                    <div id="searchStoreResultsList" class="space-y-1.5">
+                        <!-- Rendered via JS -->
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================================================================= -->
+        <!-- TAB PANELS                                                        -->
+        <!-- ================================================================= -->
+        <main class="flex-1 flex flex-col min-h-0">
+
+            <!-- VIEW 1: FOR YOU -->
+            <div id="view-foryou" class="tab-panel flex-1">
+                <div id="forYouList" class="divide-y divide-white/[0.06] rounded-2xl overflow-hidden" role="listbox" aria-label="Recommended Games"></div>
+            </div>
+
+            <!-- VIEW 2: DEALS -->
+            <div id="view-deals" class="tab-panel hidden flex-1">
+                <div id="dealsGenreFilterChip" class="hidden mb-2 flex items-center justify-between px-3 py-1.5 rounded-full bg-white/10 border border-white/15 text-[11px] font-mono">
+                    <span id="dealsGenreFilterText" class="text-white/85 truncate">Genre Filter: Action</span>
+                    <button id="clearGenreFilterBtn" type="button" class="text-white/60 hover:text-white ml-2 font-bold">Clear &times;</button>
+                </div>
+
+                <div id="dealsStatusBanner" class="hidden py-8 text-center">
+                    <div class="inline-flex items-center gap-2 px-4 py-2 rounded-full glass-card text-xs font-mono text-white/80">
+                        <span class="w-2 h-2 rounded-full bg-white animate-ping"></span>
+                        <span id="dealsStatusText">Fetching live Steam deals...</span>
+                    </div>
+                </div>
+
+                <div id="dealsList" class="divide-y divide-white/[0.06] rounded-2xl overflow-hidden" role="listbox" aria-label="Live Steam Deals"></div>
+            </div>
+
+            <!-- VIEW 3: MY LIBRARY (Steam Profile Header + 3-Column Visual Cover Grid) -->
+            <div id="view-library" class="tab-panel hidden flex-1 space-y-3">
+                <!-- Steam Profile Header -->
+                <div id="steamProfileHeader" class="glass-card rounded-2xl p-3 flex items-center justify-between gap-3">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <div class="relative shrink-0">
+                            <img
+                                id="steamAvatarImg"
+                                src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 80'%3E%3Crect width='80' height='80' rx='20' fill='%231e293b'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='%23ffffff' font-family='sans-serif' font-weight='900' font-size='28'%3ELS%3C/text%3E%3C/svg%3E"
+                                alt="Steam Avatar"
+                                class="w-11 h-11 rounded-xl object-cover border border-white/15 bg-black/50"
+                            />
+                            <span id="steamOnlineDot" class="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-400 border-2 border-[#0c0c10]"></span>
+                        </div>
+                        <div class="min-w-0">
+                            <div class="flex items-center gap-1.5">
+                                <h2 id="steamUsernameText" class="text-sm font-black text-white truncate">PC Commander</h2>
+                                <span id="steamOnlineStatusPill" class="text-[9px] font-mono font-bold uppercase px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 shrink-0">
+                                    Online
+                                </span>
+                            </div>
+                            <p id="steamLibraryStatsLine" class="text-[11px] font-mono text-white/60 mt-0.5 truncate">
+                                8 Games &bull; 892 Total Hours
+                            </p>
+                        </div>
+                    </div>
+
+                    <button
+                        id="openSettingsInlineBtn"
+                        type="button"
+                        class="px-2.5 py-1.5 rounded-full bg-white/12 hover:bg-white/20 text-[10px] font-mono font-bold text-white shrink-0 transition"
+                    >
+                        Sync
+                    </button>
+                </div>
+
+                <!-- Inline Quick-Log Form -->
+                <form id="addGameForm" class="flex items-center gap-1.5">
+                    <input
+                        type="text"
+                        id="gameTitleInput"
+                        placeholder="Add PC game title..."
+                        required
+                        class="ghost-input flex-1 min-w-0 px-3.5 py-2 rounded-full text-xs text-white placeholder-white/40"
+                    >
+                    <input
+                        type="number"
+                        id="gameHoursInput"
+                        placeholder="Hrs"
+                        min="1"
+                        max="20000"
+                        required
+                        class="ghost-input w-16 px-2.5 py-2 rounded-full text-xs font-mono text-white placeholder-white/40 text-center"
+                    >
+                    <button
+                        type="submit"
+                        class="px-3.5 py-2 rounded-full bg-white text-black hover:bg-white/90 text-xs font-extrabold transition shrink-0"
+                    >
+                        + Log
+                    </button>
+                </form>
+
+                <!-- 3-Column Visual Cover Grid -->
+                <div id="libraryCoverGrid" class="grid grid-cols-3 gap-2.5">
+                    <!-- Rendered via JS -->
+                </div>
+
+                <div class="flex items-center justify-between px-1 pt-0.5 text-[10px] font-mono text-white/45">
+                    <span>Tap any cover for achievements &amp; stats</span>
+                    <button id="resetSampleBtn" type="button" class="underline underline-offset-2 hover:text-white transition">
+                        Reset Sample
+                    </button>
+                </div>
+            </div>
+
+            <!-- VIEW 4: AI-POWERED MERCH TAB (Gemini 2.5 Flash Product Cards) -->
+            <div id="view-merch" class="tab-panel hidden flex-1 space-y-3">
+                <div class="flex items-center justify-between px-1">
+                    <div>
+                        <p class="text-[10px] font-mono uppercase tracking-[0.18em] text-white/50">Gemini 2.5 Flash Curation</p>
+                        <p class="text-xs text-white/75">12 official &amp; fan merch picks from your Top 5 games</p>
+                    </div>
+                    <button
+                        id="refreshMerchBtn"
+                        type="button"
+                        class="px-3 py-1.5 rounded-full bg-white text-black hover:bg-white/90 text-[11px] font-black transition flex items-center gap-1.5 shrink-0"
+                    >
+                        <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                        </svg>
+                        <span>Refresh Merch</span>
+                    </button>
+                </div>
+
+                <div id="merchLoadingBanner" class="hidden py-8 text-center">
+                    <div class="inline-flex items-center gap-2 px-4 py-2 rounded-full glass-card text-xs font-mono text-white/85">
+                        <span class="w-2 h-2 rounded-full bg-white animate-ping"></span>
+                        <span>Curating 12 merch drops via Gemini 2.5 Flash...</span>
+                    </div>
+                </div>
+
+                <div id="merchFeedContainer" class="space-y-4">
+                    <!-- Rendered via JS -->
+                </div>
+            </div>
+
+            <!-- VIEW 5: FEED & WATCHLIST TAB -->
+            <div id="view-feed" class="tab-panel hidden flex-1 space-y-3">
+                <!-- Primary Sub-Toggle: Live Feed vs. Saved Watchlist & Notes -->
+                <div class="flex items-center gap-1.5 p-1 rounded-full bg-white/[0.06] border border-white/10">
+                    <button
+                        id="feedSubLiveBtn"
+                        type="button"
+                        class="flex-1 py-1.5 px-3 rounded-full text-xs font-extrabold bg-white text-black transition"
+                    >
+                        Live Gaming Feed
+                    </button>
+                    <button
+                        id="feedSubWatchlistBtn"
+                        type="button"
+                        class="flex-1 py-1.5 px-3 rounded-full text-xs font-bold text-white/65 hover:text-white transition flex items-center justify-center gap-1.5"
+                    >
+                        <span>Saved Watchlist</span>
+                        <span id="watchlistCountPill" class="px-1.5 py-0.2 rounded-full bg-white/15 text-[10px] font-mono">0</span>
+                    </button>
+                </div>
+
+                <!-- SUBVIEW A: LIVE GAMING & REDDIT FEED -->
+                <div id="feedLiveSection" class="space-y-2.5">
+                    <div class="flex items-center justify-between gap-2 px-0.5">
+                        <div class="flex items-center gap-1.5">
+                            <button
+                                id="feedSourceRedditBtn"
+                                type="button"
+                                class="px-3 py-1 rounded-full text-[11px] font-mono font-bold bg-white/20 text-white transition"
+                            >
+                                Reddit Hot
+                            </button>
+                            <button
+                                id="feedSourceSteamBtn"
+                                type="button"
+                                class="px-3 py-1 rounded-full text-[11px] font-mono font-bold bg-white/5 text-white/60 hover:text-white transition"
+                            >
+                                My Game Updates
+                            </button>
+                        </div>
+                        <button
+                            id="refreshLiveFeedBtn"
+                            type="button"
+                            class="text-[11px] font-mono text-white/60 hover:text-white underline underline-offset-2"
+                        >
+                            Refresh
+                        </button>
+                    </div>
+
+                    <div id="feedLoadingBanner" class="hidden py-8 text-center">
+                        <div class="inline-flex items-center gap-2 px-4 py-2 rounded-full glass-card text-xs font-mono text-white/80">
+                            <span class="w-2 h-2 rounded-full bg-white animate-ping"></span>
+                            <span id="feedLoadingText">Loading r/GameDeals &amp; r/pcgaming...</span>
+                        </div>
+                    </div>
+
+                    <div id="liveFeedList" class="space-y-2">
+                        <!-- Rendered via JS -->
+                    </div>
+                </div>
+
+                <!-- SUBVIEW B: MY SAVED WATCHLIST & NOTES -->
+                <div id="feedWatchlistSection" class="hidden space-y-2.5">
+                    <form id="addWatchlistNoteForm" class="flex items-center gap-1.5">
+                        <input
+                            type="text"
+                            id="watchlistNoteInput"
+                            placeholder="+ Add Note / Game to Watchlist..."
+                            required
+                            class="ghost-input flex-1 min-w-0 px-3.5 py-2 rounded-full text-xs text-white placeholder-white/40"
+                        />
+                        <button
+                            type="submit"
+                            class="px-3.5 py-2 rounded-full bg-white text-black hover:bg-white/90 text-xs font-extrabold transition shrink-0"
+                        >
+                            + Save
+                        </button>
+                    </form>
+
+                    <div id="watchlistItemsContainer" class="space-y-2">
+                        <!-- Rendered via JS -->
+                    </div>
+                </div>
+            </div>
+
+        </main>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- BOTTOM FLOATING PILL BAR (Library, For You, Deals, Merch, Feed)       -->
+    <!-- ===================================================================== -->
+    <div class="fixed bottom-3.5 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-1rem)] max-w-[472px]">
+        <div class="glass-dock rounded-full p-1.5 flex items-center justify-between gap-1">
+            <nav aria-label="Primary Tabs" class="flex items-center gap-0.5 flex-1 justify-between">
+                <button
+                    data-tab="library"
+                    class="dock-tab-btn px-2 py-1.5 rounded-full text-[11px] font-bold transition text-white/60 hover:text-white"
+                >
+                    Library
+                </button>
+                <button
+                    data-tab="foryou"
+                    class="dock-tab-btn active px-2.5 py-1.5 rounded-full text-[11px] font-extrabold transition bg-white text-black shadow"
+                >
+                    For You
+                </button>
+                <button
+                    data-tab="deals"
+                    class="dock-tab-btn px-2 py-1.5 rounded-full text-[11px] font-bold transition text-white/60 hover:text-white"
+                >
+                    Deals
+                </button>
+                <button
+                    data-tab="merch"
+                    class="dock-tab-btn px-2 py-1.5 rounded-full text-[11px] font-bold transition text-white/60 hover:text-white"
+                >
+                    Merch
+                </button>
+                <button
+                    data-tab="feed"
+                    class="dock-tab-btn px-2 py-1.5 rounded-full text-[11px] font-bold transition text-white/60 hover:text-white"
+                >
+                    Feed
+                </button>
+            </nav>
+
+            <!-- Contextual Budget Filters (shown on Deals) -->
+            <div id="dockBudgetGroup" class="hidden items-center gap-0.5 pl-1 border-l border-white/10">
+                <button data-upper="10" class="budget-filter-btn px-1.5 py-1 rounded-full text-[10px] font-mono font-bold transition text-white/60 hover:text-white bg-white/5">
+                    &lt;$10
+                </button>
+                <button data-upper="20" class="budget-filter-btn active px-1.5 py-1 rounded-full text-[10px] font-mono font-bold transition bg-white/20 text-white">
+                    &lt;$20
+                </button>
+                <button data-upper="50" class="budget-filter-btn px-1.5 py-1 rounded-full text-[10px] font-mono font-bold transition text-white/60 hover:text-white bg-white/5">
+                    All
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- INTERACTIVE DEAL DETAIL DRAWER (Deals & For You)                      -->
+    <!-- ===================================================================== -->
+    <div id="dealDetailDrawer" class="drawer-overlay fixed inset-0 z-50 invisible opacity-0 flex items-end justify-center bg-black/75 backdrop-blur-md">
+        <div id="dealDetailSheet" class="drawer-sheet glass-sheet w-full max-w-[480px] max-h-[88vh] rounded-t-3xl overflow-y-auto translate-y-full text-white pb-6">
+            <div class="sticky top-0 z-20 flex items-center justify-between px-4 py-3 bg-[#0c0c10]/90 backdrop-blur-xl border-b border-white/10">
+                <div class="flex items-center gap-2">
+                    <span class="w-8 h-1 rounded-full bg-white/25"></span>
+                    <span id="drawerStoreBadge" class="text-[10px] font-mono uppercase tracking-[0.2em] text-white/55">
+                        STEAM STORE INTEL
+                    </span>
+                </div>
+                <button id="closeDetailDrawerBtn" type="button" class="p-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white/80 hover:text-white transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+
+            <div class="relative w-full h-44 sm:h-48 bg-black/60 overflow-hidden">
+                <img id="drawerBannerImg" src="" alt="" class="w-full h-full object-cover" />
+                <div class="absolute inset-0 bg-gradient-to-t from-[#0c0c10] via-[#0c0c10]/30 to-transparent"></div>
+                <div class="absolute bottom-3 left-4 right-4 flex items-end justify-between gap-3">
+                    <div class="min-w-0">
+                        <span id="drawerGenrePill" class="inline-block text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/15 backdrop-blur-md text-white/90 mb-1">
+                            ACTION &bull; INDIE
+                        </span>
+                        <h2 id="drawerTitle" class="text-xl font-black tracking-tight text-white leading-tight truncate">
+                            Game Title
+                        </h2>
+                    </div>
+                    <div class="shrink-0 text-right">
+                        <span id="drawerMetacriticBadge" class="inline-block px-2 py-1 rounded-lg bg-emerald-500/20 border border-emerald-400/40 font-mono text-xs font-black text-emerald-300">
+                            MC 89
+                        </span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="px-4 pt-3 space-y-4">
+                <div id="drawerLoadingBar" class="hidden flex items-center gap-2 text-xs font-mono text-white/65 py-1">
+                    <span class="w-2 h-2 rounded-full bg-white animate-ping"></span>
+                    <span>Fetching live Steam screenshots &amp; store specs...</span>
+                </div>
+
+                <div class="flex items-center justify-between p-3 rounded-2xl bg-white/[0.06] border border-white/10">
+                    <div>
+                        <p class="text-[10px] font-mono uppercase tracking-wider text-white/45">Current Store Price</p>
+                        <div class="flex items-baseline gap-2 mt-0.5">
+                            <span id="drawerSalePrice" class="text-xl font-mono font-black text-white">$12.49</span>
+                            <span id="drawerNormalPrice" class="text-xs font-mono text-white/40 line-through">$24.99</span>
+                        </div>
+                    </div>
+                    <span id="drawerSavingsPill" class="px-3 py-1.5 rounded-full bg-emerald-400/20 text-emerald-300 font-mono text-xs font-black">
+                        SAVE 50%
+                    </span>
+                </div>
+
+                <div>
+                    <p class="text-[10px] font-mono uppercase tracking-wider text-white/45 mb-1">About This Game</p>
+                    <p id="drawerDescription" class="text-xs sm:text-sm text-white/80 leading-relaxed"></p>
+                </div>
+
+                <div id="drawerScreenshotsSection" class="hidden">
+                    <div class="flex items-center justify-between mb-1.5">
+                        <p class="text-[10px] font-mono uppercase tracking-wider text-white/45">Screenshots</p>
+                        <span class="text-[10px] font-mono text-white/40">Swipe &rarr;</span>
+                    </div>
+                    <div id="drawerScreenshotsTrack" class="flex gap-2.5 overflow-x-auto pb-1.5 snap-x snap-mandatory"></div>
+                </div>
+
+                <div class="pt-1 flex items-center gap-2">
+                    <a
+                        id="drawerBuyBtn"
+                        href="#"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="flex-1 py-3 px-4 rounded-full bg-white text-black hover:bg-white/90 font-black text-xs sm:text-sm text-center transition shadow-lg"
+                    >
+                        Buy on Store &nearr;
+                    </a>
+                    <button
+                        id="drawerWishlistBtn"
+                        type="button"
+                        class="py-3 px-4 rounded-full bg-white/12 hover:bg-white/20 text-white font-bold text-xs transition"
+                    >
+                        + Watchlist
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- 2. DEEP GAME STATS DRAWER (My Library Achievements, Playtime, Deals)  -->
+    <!-- ===================================================================== -->
+    <div id="libraryStatsDrawer" class="drawer-overlay fixed inset-0 z-50 invisible opacity-0 flex items-end justify-center bg-black/75 backdrop-blur-md">
+        <div id="libraryStatsSheet" class="drawer-sheet glass-sheet w-full max-w-[480px] max-h-[88vh] rounded-t-3xl overflow-y-auto translate-y-full text-white pb-6">
+            <div class="sticky top-0 z-20 flex items-center justify-between px-4 py-3 bg-[#0c0c10]/90 backdrop-blur-xl border-b border-white/10">
+                <div class="flex items-center gap-2">
+                    <span class="w-8 h-1 rounded-full bg-white/25"></span>
+                    <span id="libDrawerAppBadge" class="text-[10px] font-mono uppercase tracking-[0.2em] text-white/55">
+                        DEEP GAME TELEMETRY
+                    </span>
+                </div>
+                <button id="closeLibStatsDrawerBtn" type="button" class="p-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white/80 hover:text-white transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Game Header Banner -->
+            <div class="relative w-full h-40 bg-black/60 overflow-hidden">
+                <img id="libDrawerBannerImg" src="" alt="" class="w-full h-full object-cover" />
+                <div class="absolute inset-0 bg-gradient-to-t from-[#0c0c10] via-[#0c0c10]/35 to-transparent"></div>
+                <div class="absolute bottom-3 left-4 right-4 flex items-end justify-between gap-2">
+                    <div class="min-w-0">
+                        <span id="libDrawerGenreTag" class="inline-block text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/15 backdrop-blur-md text-white/90 mb-1">
+                            SOULSLIKE RPG
+                        </span>
+                        <h2 id="libDrawerTitle" class="text-xl font-black tracking-tight text-white truncate">
+                            Elden Ring
+                        </h2>
+                    </div>
+                    <span id="libDrawerTotalHrsPill" class="px-2.5 py-1 rounded-lg bg-white/15 backdrop-blur-md font-mono text-xs font-black text-white shrink-0">
+                        215 HRS
+                    </span>
+                </div>
+            </div>
+
+            <div class="px-4 pt-3 space-y-4">
+                <div id="libDrawerLoadingBar" class="hidden flex items-center gap-2 text-xs font-mono text-white/65">
+                    <span class="w-2 h-2 rounded-full bg-white animate-ping"></span>
+                    <span>Fetching Steam achievements &amp; official screenshots...</span>
+                </div>
+
+                <!-- Telemetry Grid: Last Played, 2-Week Playtime, Achievements -->
+                <div class="grid grid-cols-3 gap-2">
+                    <div class="p-2.5 rounded-2xl bg-white/[0.06] border border-white/10">
+                        <p class="text-[9px] font-mono uppercase tracking-wider text-white/45">Last Played</p>
+                        <p id="libDrawerLastPlayed" class="text-xs font-mono font-extrabold text-white mt-1 truncate">Nov 28, 2026</p>
+                    </div>
+                    <div class="p-2.5 rounded-2xl bg-white/[0.06] border border-white/10">
+                        <p class="text-[9px] font-mono uppercase tracking-wider text-white/45">Last 2 Weeks</p>
+                        <p id="libDrawerRecentHrs" class="text-xs font-mono font-extrabold text-white mt-1">14.2 hrs</p>
+                    </div>
+                    <div class="p-2.5 rounded-2xl bg-white/[0.06] border border-white/10">
+                        <p class="text-[9px] font-mono uppercase tracking-wider text-white/45">Completion</p>
+                        <p id="libDrawerAchPct" class="text-xs font-mono font-extrabold text-emerald-300 mt-1">--%</p>
+                    </div>
+                </div>
+
+                <!-- Achievement Progress Bar & Recent Unlocks -->
+                <div class="p-3 rounded-2xl bg-white/[0.05] border border-white/10 space-y-2">
+                    <div class="flex items-center justify-between text-xs">
+                        <span class="font-bold text-white">Unlocked Achievements</span>
+                        <span id="libDrawerAchFraction" class="font-mono text-white/70">Sync SteamID64 to load</span>
+                    </div>
+                    <div class="w-full h-2 rounded-full bg-white/10 overflow-hidden">
+                        <div id="libDrawerAchProgressBar" class="h-full rounded-full bg-emerald-400 transition-all duration-500" style="width: 0%"></div>
+                    </div>
+                    <div id="libDrawerRecentAchievements" class="flex flex-wrap gap-1.5 pt-1">
+                        <!-- Achievement pills populated via JS -->
+                    </div>
+                </div>
+
+                <!-- Official Screenshots Carousel -->
+                <div id="libDrawerScreenshotsSection" class="hidden">
+                    <div class="flex items-center justify-between mb-1.5">
+                        <p class="text-[10px] font-mono uppercase tracking-wider text-white/45">Official Screenshots</p>
+                        <span class="text-[10px] font-mono text-white/40">Swipe &rarr;</span>
+                    </div>
+                    <div id="libDrawerScreenshotsTrack" class="flex gap-2.5 overflow-x-auto pb-1.5 snap-x snap-mandatory"></div>
+                </div>
+
+                <!-- Find Similar Deals Button + Remove Option -->
+                <div class="pt-1 flex items-center gap-2">
+                    <button
+                        id="libDrawerFindSimilarBtn"
+                        type="button"
+                        class="flex-1 py-3 px-4 rounded-full bg-white text-black hover:bg-white/90 font-black text-xs sm:text-sm transition shadow-lg"
+                    >
+                        Find Similar Deals &rarr;
+                    </button>
+                    <button
+                        id="libDrawerRemoveBtn"
+                        type="button"
+                        class="py-3 px-4 rounded-full bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/30 text-rose-200 font-bold text-xs transition"
+                    >
+                        Remove
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- API & STEAM SYNC SETTINGS MODAL (localStorage Persistence)            -->
+    <!-- ===================================================================== -->
+    <div id="settingsModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/80 backdrop-blur-lg">
+        <div class="glass-dock rounded-3xl max-w-[430px] w-full p-5 text-white space-y-4">
+            <div class="flex items-center justify-between pb-3 border-b border-white/10">
+                <div>
+                    <p class="text-[10px] font-mono uppercase tracking-[0.2em] text-white/50">Steam &amp; Gemini API Config</p>
+                    <h3 class="text-base font-black mt-0.5">Launcher Sync Settings</h3>
+                </div>
+                <button id="closeSettingsModalBtn" type="button" class="p-1.5 rounded-full hover:bg-white/10 text-white/70 hover:text-white">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+
+            <div class="space-y-3">
+                <div>
+                    <label for="steamApiKeyInput" class="block text-[11px] font-mono uppercase tracking-wider text-white/60 mb-1">
+                        Steam Web API Key
+                    </label>
+                    <input
+                        type="text"
+                        id="steamApiKeyInput"
+                        placeholder="32-character Steam Web API Key"
+                        class="ghost-input w-full px-3.5 py-2.5 rounded-xl text-xs font-mono text-white placeholder-white/35"
+                    />
+                </div>
+
+                <div>
+                    <label for="steamId64Input" class="block text-[11px] font-mono uppercase tracking-wider text-white/60 mb-1">
+                        17-Digit SteamID64
+                    </label>
+                    <input
+                        type="text"
+                        id="steamId64Input"
+                        placeholder="e.g. 76561198000000000"
+                        maxlength="20"
+                        class="ghost-input w-full px-3.5 py-2.5 rounded-xl text-xs font-mono text-white placeholder-white/35"
+                    />
+                </div>
+
+                <div>
+                    <label for="geminiApiKeyInput" class="block text-[11px] font-mono uppercase tracking-wider text-white/60 mb-1">
+                        Gemini API Key (Optional Override)
+                    </label>
+                    <input
+                        type="password"
+                        id="geminiApiKeyInput"
+                        placeholder="Leave blank to use built-in runtime key"
+                        class="ghost-input w-full px-3.5 py-2.5 rounded-xl text-xs font-mono text-white placeholder-white/35"
+                    />
+                </div>
+
+                <div id="steamSyncStatusBox" class="hidden p-2.5 rounded-xl bg-white/5 border border-white/10 text-[11px] font-mono text-white/80">
+                    Ready to sync.
+                </div>
+            </div>
+
+            <div class="pt-1 flex items-center gap-2">
+                <button
+                    id="saveSteamCredsBtn"
+                    type="button"
+                    class="px-3.5 py-2.5 rounded-full bg-white/12 hover:bg-white/20 text-white text-xs font-bold transition"
+                >
+                    Save Keys
+                </button>
+                <button
+                    id="syncSteamLibraryBtn"
+                    type="button"
+                    class="flex-1 py-2.5 px-4 rounded-full bg-white text-black hover:bg-white/90 text-xs font-black transition flex items-center justify-center gap-1.5"
+                >
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                    </svg>
+                    <span>Sync Steam Profile &amp; Library</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Non-blocking Toast -->
+    <div id="toastContainer" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 pointer-events-none flex flex-col items-center gap-1.5"></div>
+
+    <script>
+        /**
+         * LootScout — Complete Single-File PWA Game Launcher
+         * Features:
+         *  - Spicetify Dynamic Color-Bleed Stage
+         *  - My Library 3-Column Cover Grid + Steam Profile Header + Deep Stats Drawer
+         *  - AI-Powered Merch Tab (Gemini 2.5 Flash Structured JSON)
+         *  - Live Gaming & Reddit Feed + Saved Watchlist & Notes (localStorage)
+         */
+
+        const STORAGE_KEYS = {
+            STEAM_API_KEY: 'lootscout_steam_api_key',
+            STEAM_ID_64: 'lootscout_steam_id64',
+            GEMINI_API_KEY: 'lootscout_gemini_api_key',
+            SYNCED_LIBRARY: 'lootscout_synced_library',
+            STEAM_PROFILE: 'lootscout_steam_profile',
+            AI_MERCH_CACHE: 'lootscout_ai_merch_cache',
+            WATCHLIST_ITEMS: 'lootscout_watchlist_items'
+        };
+
+        const DEFAULT_STEAM_API_KEY = "753518D51F0BA18E4E3ABCD8623357DD";
+
+        const DEFAULT_LIBRARY = [
+            {
+                id: "lib-1",
+                appid: 1245620,
+                title: "Elden Ring",
+                hours: 215,
+                playtime2Weeks: 14.5,
+                lastPlayedTimestamp: 1795824000,
+                genre: "Soulslike",
+                thumb: "https://steamcdn-a.akamaihd.net/steam/apps/1245620/library_600x900.jpg",
+                palette: ["#d97706", "#92400e", "#451a03"],
+                note: "215 hrs logged. Anchors boss mastery, dark fantasy exploration, and build variety."
+            },
+            {
+                id: "lib-2",
+                appid: 646570,
+                title: "Slay the Spire",
+                hours: 164,
+                playtime2Weeks: 6.2,
+                lastPlayedTimestamp: 1795651200,
+                genre: "Roguelike",
+                thumb: "https://steamcdn-a.akamaihd.net/steam/apps/646570/library_600x900.jpg",
+                palette: ["#0284c7", "#1e3a8a", "#0f172a"],
+                note: "164 hrs logged. Drives affinity for emergent relic/card synergies and turn-based runs."
+            },
+            {
+                id: "lib-3",
+                appid: 1145360,
+                title: "Hades",
+                hours: 142,
+                playtime2Weeks: 4.0,
+                lastPlayedTimestamp: 1795392000,
+                genre: "Action",
+                thumb: "https://steamcdn-a.akamaihd.net/steam/apps/1145360/library_600x900.jpg",
+                palette: ["#e11d48", "#9f1239", "#4c0519"],
+                note: "142 hrs logged. Fuels high-speed isometric combat and boon build-crafting."
+            },
+            {
+                id: "lib-4",
+                appid: 367520,
+                title: "Hollow Knight",
+                hours: 98,
+                playtime2Weeks: 2.5,
+                lastPlayedTimestamp: 1794960000,
+                genre: "Metroidvania",
+                thumb: "https://steamcdn-a.akamaihd.net/steam/apps/367520/library_600x900.jpg",
+                palette: ["#6366f1", "#312e81", "#1e1b4b"],
+                note: "98 hrs logged. Signals love for atmospheric subterranean worlds and tight platforming."
+            },
+            {
+                id: "lib-5",
+                appid: 1091500,
+                title: "Cyberpunk 2077",
+                hours: 86,
+                playtime2Weeks: 8.1,
+                lastPlayedTimestamp: 1795737600,
+                genre: "RPG",
+                thumb: "https://steamcdn-a.akamaihd.net/steam/apps/1091500/library_600x900.jpg",
+                palette: ["#ec4899", "#86198f", "#3b0764"],
+                note: "86 hrs logged. Boosts neo-noir aesthetics, cyberware builds, and kinetic gunplay."
+            },
+            {
+                id: "lib-6",
+                appid: 632360,
+                title: "Risk of Rain 2",
+                hours: 74,
+                playtime2Weeks: 1.8,
+                lastPlayedTimestamp: 1794528000,
+                genre: "Shooter",
+                thumb: "https://steamcdn-a.akamaihd.net/steam/apps/632360/library_600x900.jpg",
+                palette: ["#06b6d4", "#0e7490", "#083344"],
+                note: "74 hrs logged. Reflects enjoyment of escalating item stacking and chaotic runs."
+            },
+            {
+                id: "lib-7",
+                appid: 504230,
+                title: "Celeste",
+                hours: 61,
+                playtime2Weeks: 0,
+                lastPlayedTimestamp: 1792108800,
+                genre: "Platformer",
+                thumb: "https://steamcdn-a.akamaihd.net/steam/apps/504230/library_600x900.jpg",
+                palette: ["#3b82f6", "#4338ca", "#1e1b4b"],
+                note: "61 hrs logged. Highlights appreciation for crisp movement mechanics and indie heart."
+            },
+            {
+                id: "lib-8",
+                appid: 632470,
+                title: "Disco Elysium",
+                hours: 52,
+                playtime2Weeks: 0,
+                lastPlayedTimestamp: 1790812800,
+                genre: "RPG",
+                thumb: "https://steamcdn-a.akamaihd.net/steam/apps/632470/library_600x900.jpg",
+                palette: ["#f59e0b", "#78350f", "#27272a"],
+                note: "52 hrs logged. Adds weight to painterly art direction and reactive dialogue."
+            },
+            {
+                id: "lib-9",
+                appid: 413150,
+                title: "Stardew Valley",
+                hours: 48,
+                playtime2Weeks: 3.4,
+                lastPlayedTimestamp: 1795564800,
+                genre: "Indie",
+                thumb: "https://steamcdn-a.akamaihd.net/steam/apps/413150/library_600x900.jpg",
+                palette: ["#10b981", "#047857", "#064e3b"],
+                note: "48 hrs logged. Cozy progression loops and pixel-art charm."
+            }
+        ];
+
+        const FOR_YOU_GAMES = [
+            {
+                id: "rec-1",
+                steamAppID: "588650",
+                title: "Dead Cells",
+                price: 12.49,
+                originalPrice: 24.99,
+                discount: "-50%",
+                matchScore: 98,
+                genre: "Roguelite Metroidvania",
+                thumb: "https://steamcdn-a.akamaihd.net/steam/apps/588650/library_600x900.jpg",
+                palette: ["#e11d48", "#c2410c", "#450a0a"],
+                whyYouLikeIt: "Combines Hades' fluid weapon combat with Hollow Knight's interconnected biome exploration."
+            },
+            {
+                id: "rec-2",
+                steamAppID: "2379780",
+                title: "Balatro",
+                price: 13.49,
+                originalPrice: 14.99,
+                discount: "-10%",
+                matchScore: 97,
+                genre: "Poker Deckbuilder",
+                thumb: "https://steamcdn-a.akamaihd.net/steam/apps/2379780/library_600x900.jpg",
+                palette: ["#2563eb", "#e11d48", "#172554"],
+                whyYouLikeIt: "164 hrs in Slay the Spire makes Balatro's Joker multiplier synergies an instant addiction."
+            },
+            {
+                id: "rec-3",
+                steamAppID: "774361",
+                title: "Blasphemous",
+                price: 6.24,
+                originalPrice: 24.99,
+                discount: "-75%",
+                matchScore: 95,
+                genre: "2D Soulslike",
+                thumb: "https://steamcdn-a.akamaihd.net/steam/apps/774361/library_600x900.jpg",
+                palette: ["#d97706", "#991b1b", "#3f120b"],
+                whyYouLikeIt: "Shares Elden Ring's cryptic dark-fantasy lore and punishing boss parry rhythms."
+            },
+            {
+                id: "rec-4",
+                steamAppID: "1627720",
+                title: "Lies of P",
+                price: 35.99,
+                originalPrice: 59.99,
+                discount: "-40%",
+                matchScore: 94,
+                genre: "Action Soulslike",
+                thumb: "https://steamcdn-a.akamaihd.net/steam/apps/1627720/library_600x900.jpg",
+                palette: ["#0284c7", "#3730a3", "#0c192c"],
+                whyYouLikeIt: "Directly scratches your 215-hr Elden Ring itch with modular blade/handle weapon assembly."
+            },
+            {
+                id: "rec-5",
+                steamAppID: "460950",
+                title: "Katana ZERO",
+                price: 8.99,
+                originalPrice: 14.99,
+                discount: "-40%",
+                matchScore: 92,
+                genre: "Neo-Noir Action",
+                thumb: "https://steamcdn-a.akamaihd.net/steam/apps/460950/library_600x900.jpg",
+                palette: ["#db2777", "#7e22ce", "#3b0764"],
+                whyYouLikeIt: "Blends Cyberpunk 2077's neon synthwave atmosphere with split-second time-slowing swordplay."
+            },
+            {
+                id: "rec-6",
+                steamAppID: "590380",
+                title: "Into the Breach",
+                price: 7.49,
+                originalPrice: 14.99,
+                discount: "-50%",
+                matchScore: 91,
+                genre: "Turn-Based Tactics",
+                thumb: "https://steamcdn-a.akamaihd.net/steam/apps/590380/library_600x900.jpg",
+                palette: ["#f59e0b", "#b45309", "#451a03"],
+                whyYouLikeIt: "Deterministic squad puzzles with zero RNG—ideal for fans of calculated Slay the Spire turns."
+            },
+            {
+                id: "rec-7",
+                steamAppID: "753640",
+                title: "Outer Wilds",
+                price: 14.99,
+                originalPrice: 24.99,
+                discount: "-40%",
+                matchScore: 90,
+                genre: "Space Mystery",
+                thumb: "https://steamcdn-a.akamaihd.net/steam/apps/753640/library_600x900.jpg",
+                palette: ["#ea580c", "#9a3412", "#431407"],
+                whyYouLikeIt: "Rewards pure curiosity and unguided environmental clues just like Hollow Knight."
+            },
+            {
+                id: "rec-8",
+                steamAppID: "1794680",
+                title: "Vampire Survivors",
+                price: 4.99,
+                originalPrice: 4.99,
+                discount: "INDIE HIT",
+                matchScore: 89,
+                genre: "Bullet Heaven",
+                thumb: "https://steamcdn-a.akamaihd.net/steam/apps/1794680/library_600x900.jpg",
+                palette: ["#9333ea", "#6b21a8", "#2e1065"],
+                whyYouLikeIt: "Distills the pure joy of breaking a run with overpowered item evolutions in 30-minute bursts."
+            },
+            {
+                id: "rec-9",
+                steamAppID: "2144740",
+                title: "Ghostrunner 2",
+                price: 19.99,
+                originalPrice: 39.99,
+                discount: "-50%",
+                matchScore: 88,
+                genre: "Cyberpunk Parkour",
+                thumb: "https://steamcdn-a.akamaihd.net/steam/apps/2144740/library_600x900.jpg",
+                palette: ["#10b981", "#0e7490", "#064e3b"],
+                whyYouLikeIt: "Captures Cyberpunk 2077's high-velocity cyber-ninja katana fantasy across neon rooftops."
+            }
+        ];
+
+        const DEAL_AMBIENT_PALETTES = [
+            ["#0284c7", "#1e3a8a", "#0f172a"],
+            ["#e11d48", "#9f1239", "#4c0519"],
+            ["#d97706", "#92400e", "#451a03"],
+            ["#7c3aed", "#4c1d95", "#2e1065"],
+            ["#10b981", "#065f46", "#022c22"],
+            ["#db2777", "#831843", "#500724"],
+            ["#ea580c", "#9a3412", "#431407"],
+            ["#2563eb", "#1d4ed8", "#172554"]
+        ];
+
+        const CHEAPSHARK_STORES = {
+            "1": "Steam",
+            "2": "GamersGate",
+            "3": "GreenManGaming",
+            "7": "GOG",
+            "8": "Origin",
+            "11": "Humble",
+            "13": "Uplay",
+            "15": "Fanatical",
+            "21": "WinGameStore",
+            "23": "GameBillet",
+            "25": "Epic Games",
+            "27": "Gamesplanet",
+            "30": "IndieGala"
+        };
+
+        function loadJsonStorage(key, fallback) {
+            try {
+                const raw = localStorage.getItem(key);
+                if (!raw) return fallback;
+                return JSON.parse(raw);
+            } catch (e) {
+                return fallback;
+            }
+        }
+
+        // Application State
+        let activeTab = "foryou";
+        let libraryGames = loadJsonStorage(STORAGE_KEYS.SYNCED_LIBRARY, [...DEFAULT_LIBRARY]);
+        let steamProfile = loadJsonStorage(STORAGE_KEYS.STEAM_PROFILE, {
+            personaname: "PC Commander",
+            avatarfull: "",
+            personastate: 1
+        });
+        let forYouGames = [...FOR_YOU_GAMES];
+        let liveDeals = [];
+        let dealsUpperPrice = 20;
+        let dealsGenreKeyword = "";
+        let isFetchingDeals = false;
+
+        let aiMerchItems = loadJsonStorage(STORAGE_KEYS.AI_MERCH_CACHE, []);
+        let isGeneratingMerch = false;
+
+        let feedSubView = "live"; // "live" | "watchlist"
+        let feedSource = "reddit"; // "reddit" | "steam"
+        let redditFeedItems = [];
+        let steamNewsItems = [];
+        let watchlistItems = loadJsonStorage(STORAGE_KEYS.WATCHLIST_ITEMS, [
+            {
+                id: "wl-init-1",
+                type: "game",
+                title: "Dead Cells",
+                meta: "$12.49 (-50%) \u2022 Roguelite Metroidvania",
+                url: "https://store.steampowered.com/app/588650",
+                savedAt: "Pinned"
+            }
+        ]);
+
+        let activeForYouIdx = 0;
+        let activeDealIdx = 0;
+        let activeLibIdx = 0;
+        let activeMerchIdx = 0;
+        let currentSpotlightItem = null;
+        let currentDrawerItem = null;
+        let currentLibDrawerGame = null;
+
+        // DOM References
+        const ambientBlob1 = document.getElementById('ambientBlob1');
+        const ambientBlob2 = document.getElementById('ambientBlob2');
+        const ambientBlob3 = document.getElementById('ambientBlob3');
+        const headerModeLabel = document.getElementById('headerModeLabel');
+        const headerCounterBadge = document.getElementById('headerCounterBadge');
+
+        // Spotlight
+        const spotlightArtFallback = document.getElementById('spotlightArtFallback');
+        const spotlightArtInitials = document.getElementById('spotlightArtInitials');
+        const spotlightThumbImg = document.getElementById('spotlightThumbImg');
+        const spotlightDiscountBadge = document.getElementById('spotlightDiscountBadge');
+        const spotlightTitle = document.getElementById('spotlightTitle');
+        const spotlightPrice = document.getElementById('spotlightPrice');
+        const spotlightOrigPrice = document.getElementById('spotlightOrigPrice');
+        const spotlightNote = document.getElementById('spotlightNote');
+        const spotlightTagLabel = document.getElementById('spotlightTagLabel');
+        const spotlightInspectBtn = document.getElementById('spotlightInspectBtn');
+        const spotlightActionBtn = document.getElementById('spotlightActionBtn');
+
+        // Global Search Elements
+        const globalSearchWrapper = document.getElementById('globalSearchWrapper');
+        const globalSearchInput = document.getElementById('globalSearchInput');
+        const globalSearchSpinner = document.getElementById('globalSearchSpinner');
+        const clearGlobalSearchBtn = document.getElementById('clearGlobalSearchBtn');
+        const globalSearchOverlay = document.getElementById('globalSearchOverlay');
+        const searchLibCountBadge = document.getElementById('searchLibCountBadge');
+        const searchLibResultsList = document.getElementById('searchLibResultsList');
+        const searchStoreStatusBadge = document.getElementById('searchStoreStatusBadge');
+        const searchStoreResultsList = document.getElementById('searchStoreResultsList');
+
+        // Panels
+        const viewForYou = document.getElementById('view-foryou');
+        const viewDeals = document.getElementById('view-deals');
+        const viewLibrary = document.getElementById('view-library');
+        const viewMerch = document.getElementById('view-merch');
+        const viewFeed = document.getElementById('view-feed');
+
+        // Lists & Grids
+        const forYouList = document.getElementById('forYouList');
+        const dealsList = document.getElementById('dealsList');
+        const dealsStatusBanner = document.getElementById('dealsStatusBanner');
+        const dealsStatusText = document.getElementById('dealsStatusText');
+        const dealsGenreFilterChip = document.getElementById('dealsGenreFilterChip');
+        const dealsGenreFilterText = document.getElementById('dealsGenreFilterText');
+        const clearGenreFilterBtn = document.getElementById('clearGenreFilterBtn');
+
+        // Library Elements
+        const steamAvatarImg = document.getElementById('steamAvatarImg');
+        const steamOnlineDot = document.getElementById('steamOnlineDot');
+        const steamUsernameText = document.getElementById('steamUsernameText');
+        const steamOnlineStatusPill = document.getElementById('steamOnlineStatusPill');
+        const steamLibraryStatsLine = document.getElementById('steamLibraryStatsLine');
+        const libraryCoverGrid = document.getElementById('libraryCoverGrid');
+        const addGameForm = document.getElementById('addGameForm');
+        const gameTitleInput = document.getElementById('gameTitleInput');
+        const gameHoursInput = document.getElementById('gameHoursInput');
+        const resetSampleBtn = document.getElementById('resetSampleBtn');
+
+        // Merch Elements
+        const refreshMerchBtn = document.getElementById('refreshMerchBtn');
+        const merchLoadingBanner = document.getElementById('merchLoadingBanner');
+        const merchFeedContainer = document.getElementById('merchFeedContainer');
+
+        // Feed & Watchlist Elements
+        const feedSubLiveBtn = document.getElementById('feedSubLiveBtn');
+        const feedSubWatchlistBtn = document.getElementById('feedSubWatchlistBtn');
+        const watchlistCountPill = document.getElementById('watchlistCountPill');
+        const feedLiveSection = document.getElementById('feedLiveSection');
+        const feedWatchlistSection = document.getElementById('feedWatchlistSection');
+        const feedSourceRedditBtn = document.getElementById('feedSourceRedditBtn');
+        const feedSourceSteamBtn = document.getElementById('feedSourceSteamBtn');
+        const refreshLiveFeedBtn = document.getElementById('refreshLiveFeedBtn');
+        const feedLoadingBanner = document.getElementById('feedLoadingBanner');
+        const feedLoadingText = document.getElementById('feedLoadingText');
+        const liveFeedList = document.getElementById('liveFeedList');
+        const addWatchlistNoteForm = document.getElementById('addWatchlistNoteForm');
+        const watchlistNoteInput = document.getElementById('watchlistNoteInput');
+        const watchlistItemsContainer = document.getElementById('watchlistItemsContainer');
+
+        // Dock
+        const dockTabBtns = document.querySelectorAll('.dock-tab-btn');
+        const dockBudgetGroup = document.getElementById('dockBudgetGroup');
+        const budgetFilterBtns = document.querySelectorAll('.budget-filter-btn');
+
+        // Deal Detail Drawer
+        const dealDetailDrawer = document.getElementById('dealDetailDrawer');
+        const closeDetailDrawerBtn = document.getElementById('closeDetailDrawerBtn');
+        const drawerStoreBadge = document.getElementById('drawerStoreBadge');
+        const drawerBannerImg = document.getElementById('drawerBannerImg');
+        const drawerGenrePill = document.getElementById('drawerGenrePill');
+        const drawerTitle = document.getElementById('drawerTitle');
+        const drawerMetacriticBadge = document.getElementById('drawerMetacriticBadge');
+        const drawerLoadingBar = document.getElementById('drawerLoadingBar');
+        const drawerSalePrice = document.getElementById('drawerSalePrice');
+        const drawerNormalPrice = document.getElementById('drawerNormalPrice');
+        const drawerSavingsPill = document.getElementById('drawerSavingsPill');
+        const drawerDescription = document.getElementById('drawerDescription');
+        const drawerScreenshotsSection = document.getElementById('drawerScreenshotsSection');
+        const drawerScreenshotsTrack = document.getElementById('drawerScreenshotsTrack');
+        const drawerBuyBtn = document.getElementById('drawerBuyBtn');
+        const drawerWishlistBtn = document.getElementById('drawerWishlistBtn');
+
+        // Deep Library Stats Drawer
+        const libraryStatsDrawer = document.getElementById('libraryStatsDrawer');
+        const closeLibStatsDrawerBtn = document.getElementById('closeLibStatsDrawerBtn');
+        const libDrawerAppBadge = document.getElementById('libDrawerAppBadge');
+        const libDrawerBannerImg = document.getElementById('libDrawerBannerImg');
+        const libDrawerGenreTag = document.getElementById('libDrawerGenreTag');
+        const libDrawerTitle = document.getElementById('libDrawerTitle');
+        const libDrawerTotalHrsPill = document.getElementById('libDrawerTotalHrsPill');
+        const libDrawerLoadingBar = document.getElementById('libDrawerLoadingBar');
+        const libDrawerLastPlayed = document.getElementById('libDrawerLastPlayed');
+        const libDrawerRecentHrs = document.getElementById('libDrawerRecentHrs');
+        const libDrawerAchPct = document.getElementById('libDrawerAchPct');
+        const libDrawerAchFraction = document.getElementById('libDrawerAchFraction');
+        const libDrawerAchProgressBar = document.getElementById('libDrawerAchProgressBar');
+        const libDrawerRecentAchievements = document.getElementById('libDrawerRecentAchievements');
+        const libDrawerScreenshotsSection = document.getElementById('libDrawerScreenshotsSection');
+        const libDrawerScreenshotsTrack = document.getElementById('libDrawerScreenshotsTrack');
+        const libDrawerFindSimilarBtn = document.getElementById('libDrawerFindSimilarBtn');
+        const libDrawerRemoveBtn = document.getElementById('libDrawerRemoveBtn');
+
+        // Settings Modal
+        const settingsModal = document.getElementById('settingsModal');
+        const openSettingsBtn = document.getElementById('openSettingsBtn');
+        const openSettingsInlineBtn = document.getElementById('openSettingsInlineBtn');
+        const closeSettingsModalBtn = document.getElementById('closeSettingsModalBtn');
+        const steamApiKeyInput = document.getElementById('steamApiKeyInput');
+        const steamId64Input = document.getElementById('steamId64Input');
+        const geminiApiKeyInput = document.getElementById('geminiApiKeyInput');
+        const steamSyncStatusBox = document.getElementById('steamSyncStatusBox');
+        const saveSteamCredsBtn = document.getElementById('saveSteamCredsBtn');
+        const syncSteamLibraryBtn = document.getElementById('syncSteamLibraryBtn');
+
+        /**
+         * Dynamic Ambient Background + Compact Top Spotlight
+         */
+        function updateSpotlight(item, mode) {
+            if (!item) return;
+            currentSpotlightItem = { ...item, mode };
+
+            const [c1, c2, c3] = item.palette || ["#0284c7", "#1e3a8a", "#0f172a"];
+            ambientBlob1.style.backgroundColor = c1;
+            ambientBlob2.style.backgroundColor = c2;
+            ambientBlob3.style.backgroundColor = c3;
+
+            spotlightTitle.textContent = item.title;
+            spotlightArtFallback.style.background = `linear-gradient(135deg, ${c1}, ${c3})`;
+            spotlightArtInitials.textContent = item.title
+                .split(/\s+/)
+                .slice(0, 2)
+                .map(w => w[0])
+                .join('')
+                .toUpperCase();
+
+            if (item.thumb) {
+                spotlightThumbImg.src = item.thumb;
+                spotlightThumbImg.alt = item.title;
+                spotlightThumbImg.classList.remove('hidden');
+                spotlightThumbImg.onerror = () => {
+                    if (item.fallbackThumb && spotlightThumbImg.src !== item.fallbackThumb) {
+                        spotlightThumbImg.src = item.fallbackThumb;
+                    } else {
+                        spotlightThumbImg.classList.add('hidden');
+                    }
+                };
+            } else {
+                spotlightThumbImg.classList.add('hidden');
+            }
+
+            if (mode === "foryou") {
+                spotlightDiscountBadge.textContent = item.discount || "PICK";
+                spotlightPrice.textContent = `$${item.price.toFixed(2)}`;
+                if (item.originalPrice > item.price) {
+                    spotlightOrigPrice.textContent = `$${item.originalPrice.toFixed(2)}`;
+                    spotlightOrigPrice.classList.remove('hidden');
+                } else {
+                    spotlightOrigPrice.classList.add('hidden');
+                }
+                spotlightNote.textContent = item.whyYouLikeIt;
+                spotlightTagLabel.textContent = `${item.matchScore}% MATCH \u2022 ${item.genre.toUpperCase()}`;
+                spotlightInspectBtn.classList.remove('hidden');
+                spotlightInspectBtn.textContent = "Details";
+                spotlightActionBtn.textContent = "+ Watch";
+
+            } else if (mode === "deals") {
+                const savingsNum = Math.round(parseFloat(item.savings) || 0);
+                spotlightDiscountBadge.textContent = savingsNum > 0 ? `-${savingsNum}%` : "DEAL";
+                spotlightPrice.textContent = `$${parseFloat(item.salePrice).toFixed(2)}`;
+                if (parseFloat(item.normalPrice) > parseFloat(item.salePrice)) {
+                    spotlightOrigPrice.textContent = `$${parseFloat(item.normalPrice).toFixed(2)}`;
+                    spotlightOrigPrice.classList.remove('hidden');
+                } else {
+                    spotlightOrigPrice.classList.add('hidden');
+                }
+                const storeLabel = (item.storeName || "STEAM").toUpperCase();
+                const ratingText = item.steamRatingText ? `${item.steamRatingText} (${item.steamRatingPercent}%)` : `Live ${item.storeName || 'PC'} Store Price`;
+                spotlightNote.textContent = `${ratingText} — Save $${(parseFloat(item.normalPrice) - parseFloat(item.salePrice)).toFixed(2)} on ${item.storeName || 'Steam'}.`;
+                spotlightTagLabel.textContent = `${storeLabel} \u2022 ${savingsNum}% OFF`;
+                spotlightInspectBtn.classList.remove('hidden');
+                spotlightInspectBtn.textContent = "Inspect";
+                spotlightActionBtn.textContent = "+ Watch";
+
+            } else if (mode === "library") {
+                const totalHrs = libraryGames.reduce((acc, g) => acc + g.hours, 0) || 1;
+                const weight = Math.round((item.hours / totalHrs) * 100);
+                spotlightDiscountBadge.textContent = `${weight}%`;
+                spotlightPrice.textContent = `${item.hours} hrs`;
+                spotlightOrigPrice.classList.add('hidden');
+                spotlightNote.textContent = item.note || `${item.hours} hours logged in your Steam library.`;
+                spotlightTagLabel.textContent = `LIBRARY \u2022 ${(item.genre || "PC GAME").toUpperCase()}`;
+                spotlightInspectBtn.classList.remove('hidden');
+                spotlightInspectBtn.textContent = "Stats";
+                spotlightActionBtn.textContent = "+5 Hrs";
+
+            } else if (mode === "merch") {
+                spotlightDiscountBadge.textContent = "AI MERCH";
+                spotlightPrice.textContent = `${item.hours} hrs`;
+                spotlightOrigPrice.classList.add('hidden');
+                spotlightNote.textContent = `AI-curated apparel, vinyl, art books & collectibles for ${item.title}.`;
+                spotlightTagLabel.textContent = `TOP 5 \u2022 ${(item.genre || "PC GAME").toUpperCase()}`;
+                spotlightInspectBtn.classList.add('hidden');
+                spotlightActionBtn.textContent = "Shop";
+
+            } else if (mode === "feed") {
+                spotlightDiscountBadge.textContent = "FEED";
+                spotlightPrice.textContent = `${watchlistItems.length} Saved`;
+                spotlightOrigPrice.classList.add('hidden');
+                spotlightNote.textContent = item.title;
+                spotlightTagLabel.textContent = item.sourceLabel || "GAMING FEED & WATCHLIST";
+                spotlightInspectBtn.classList.add('hidden');
+                spotlightActionBtn.textContent = "Save";
+            }
+        }
+
+        /**
+         * ===================================================================
+         * UPGRADE 1: MY LIBRARY — STEAM PROFILE HEADER + 3-COL COVER GRID
+         * ===================================================================
+         */
+        function renderSteamProfileHeader() {
+            const totalHours = libraryGames.reduce((sum, g) => sum + g.hours, 0);
+            steamUsernameText.textContent = steamProfile.personaname || "PC Commander";
+            steamLibraryStatsLine.textContent = `${libraryGames.length} Games \u2022 ${totalHours.toLocaleString()} Total Hours`;
+
+            if (steamProfile.avatarfull) {
+                steamAvatarImg.src = steamProfile.avatarfull;
+            }
+
+            const stateMap = {
+                0: { label: "Offline", dot: "bg-zinc-500", pill: "bg-white/10 text-white/60" },
+                1: { label: "Online", dot: "bg-emerald-400", pill: "bg-emerald-500/20 text-emerald-300" },
+                2: { label: "Busy", dot: "bg-rose-400", pill: "bg-rose-500/20 text-rose-300" },
+                3: { label: "Away", dot: "bg-amber-400", pill: "bg-amber-500/20 text-amber-300" },
+                4: { label: "Snooze", dot: "bg-amber-400", pill: "bg-amber-500/20 text-amber-300" }
+            };
+            const st = stateMap[steamProfile.personastate ?? 1] || stateMap[1];
+            steamOnlineDot.className = `absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full ${st.dot} border-2 border-[#0c0c10]`;
+            steamOnlineStatusPill.textContent = st.label;
+            steamOnlineStatusPill.className = `text-[9px] font-mono font-bold uppercase px-1.5 py-0.5 rounded ${st.pill} shrink-0`;
+        }
+
+        async function fetchSteamPlayerSummary(steamKey, steamId) {
+            if (!steamKey || !steamId) return;
+            const url = `https://proxy.cors.dev/https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v0002/?key=${encodeURIComponent(steamKey)}&steamids=${encodeURIComponent(steamId)}`;
+            try {
+                const res = await fetch(url);
+                if (!res.ok) return;
+                const data = await res.json();
+                const player = data?.response?.players?.[0];
+                if (player) {
+                    steamProfile = {
+                        personaname: player.personaname || "Steam Player",
+                        avatarfull: player.avatarfull || player.avatarmedium || "",
+                        personastate: player.personastate ?? 1
+                    };
+                    localStorage.setItem(STORAGE_KEYS.STEAM_PROFILE, JSON.stringify(steamProfile));
+                    renderSteamProfileHeader();
+                }
+            } catch (e) {
+                // Keep cached/default profile gracefully
+            }
+        }
+
+        function renderLibrary() {
+            renderSteamProfileHeader();
+
+            const sorted = [...libraryGames].sort((a, b) => b.hours - a.hours);
+
+            if (activeTab === "library") {
+                headerModeLabel.textContent = "\u2022 MY LIBRARY";
+                headerCounterBadge.textContent = `${sorted.length} GAMES`;
+            }
+
+            if (sorted.length === 0) {
+                libraryCoverGrid.innerHTML = `<p class="col-span-3 py-8 text-center text-xs font-mono text-white/45">No games logged yet. Add one above or sync Steam.</p>`;
+                return;
+            }
+
+            if (activeLibIdx >= sorted.length) activeLibIdx = 0;
+
+            libraryCoverGrid.innerHTML = sorted.map((game, idx) => {
+                const isActive = idx === activeLibIdx;
+                const [c1, , c3] = game.palette || ["#0284c7", "#1e3a8a", "#0f172a"];
+                const coverUrl = game.appid
+                    ? `https://steamcdn-a.akamaihd.net/steam/apps/${game.appid}/library_600x900.jpg`
+                    : (game.thumb || '');
+                const initials = game.title.split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+
+                return `
+                    <div
+                        data-idx="${idx}"
+                        class="lib-cover-card ${isActive ? 'is-active' : ''} relative aspect-[2/3] rounded-xl overflow-hidden border border-white/12 bg-black/60 cursor-pointer select-none group shadow-lg"
+                    >
+                        <!-- Gradient Fallback Cover -->
+                        <div class="absolute inset-0 flex flex-col justify-between p-2" style="background: linear-gradient(155deg, ${c1}, ${c3});">
+                            <span class="text-[10px] font-mono font-bold text-white/60">${initials}</span>
+                            <p class="text-[11px] font-black text-white leading-tight line-clamp-2">${escapeHtml(game.title)}</p>
+                        </div>
+
+                        <!-- High-Res Vertical 600x900 Steam Cover -->
+                        ${coverUrl ? `
+                            <img
+                                src="${escapeHtml(coverUrl)}"
+                                alt="${escapeHtml(game.title)}"
+                                loading="lazy"
+                                class="absolute inset-0 w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                                onerror="this.style.display='none'"
+                            />
+                        ` : ''}
+
+                        <!-- Subtle Bottom Vignette & Hours Glass Pill -->
+                        <div class="absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-black/90 via-black/45 to-transparent pointer-events-none"></div>
+                        <div class="absolute bottom-1.5 left-1.5 right-1.5 flex items-center justify-between gap-1">
+                            <span class="px-1.5 py-0.5 rounded-md bg-black/70 backdrop-blur-md border border-white/15 font-mono text-[10px] font-extrabold text-white">
+                                ${game.hours}h
+                            </span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            document.querySelectorAll('.lib-cover-card').forEach(card => {
+                const idx = parseInt(card.dataset.idx, 10);
+                card.addEventListener('click', () => {
+                    activeLibIdx = idx;
+                    document.querySelectorAll('.lib-cover-card').forEach((c, i) => {
+                        c.classList.toggle('is-active', i === idx);
+                    });
+                    updateSpotlight(sorted[idx], "library");
+                    openLibraryStatsDrawer(sorted[idx]);
+                });
+            });
+
+            if (activeTab === "library") {
+                updateSpotlight(sorted[activeLibIdx], "library");
+            }
+        }
+
+        /**
+         * ===================================================================
+         * UPGRADE 2: DEEP GAME STATS DRAWER (Achievements, Last Played, 2Wks)
+         * ===================================================================
+         */
+        async function openLibraryStatsDrawer(game) {
+            if (!game) return;
+            currentLibDrawerGame = game;
+
+            const appid = game.appid;
+            const steamKey = localStorage.getItem(STORAGE_KEYS.STEAM_API_KEY) || DEFAULT_STEAM_API_KEY;
+            const steamId = localStorage.getItem(STORAGE_KEYS.STEAM_ID_64) || "";
+
+            libDrawerTitle.textContent = game.title;
+            libDrawerAppBadge.textContent = appid ? `STEAM APP #${appid}` : "LOCAL PC TITLE";
+            libDrawerGenreTag.textContent = (game.genre || "PC GAME").toUpperCase();
+            libDrawerTotalHrsPill.textContent = `${game.hours} HRS`;
+
+            const bannerUrl = appid
+                ? `https://steamcdn-a.akamaihd.net/steam/apps/${appid}/header.jpg`
+                : (game.thumb || "");
+            libDrawerBannerImg.src = bannerUrl;
+            libDrawerBannerImg.onerror = () => {
+                if (game.thumb && libDrawerBannerImg.src !== game.thumb) {
+                    libDrawerBannerImg.src = game.thumb;
+                }
+            };
+
+            // Format Last Played & Recent 2-Week Playtime
+            if (game.lastPlayedTimestamp && game.lastPlayedTimestamp > 0) {
+                const d = new Date(game.lastPlayedTimestamp * 1000);
+                libDrawerLastPlayed.textContent = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+            } else {
+                libDrawerLastPlayed.textContent = "Recently";
+            }
+
+            const recentHrs = typeof game.playtime2Weeks === "number" ? game.playtime2Weeks : 0;
+            libDrawerRecentHrs.textContent = `${recentHrs.toFixed(1)} hrs`;
+
+            // Reset Achievement & Screenshot UI
+            libDrawerAchPct.textContent = "--%";
+            libDrawerAchFraction.textContent = steamId ? "Loading achievements..." : "Set SteamID64 in Settings";
+            libDrawerAchProgressBar.style.width = "0%";
+            libDrawerRecentAchievements.innerHTML = "";
+            libDrawerScreenshotsSection.classList.add('hidden');
+            libDrawerScreenshotsTrack.innerHTML = "";
+
+            libraryStatsDrawer.classList.add('is-open');
+
+            if (!appid) return;
+            libDrawerLoadingBar.classList.remove('hidden');
+
+            // Fetch Achievements & Official Screenshots in parallel
+            const tasks = [];
+
+            if (steamKey && steamId) {
+                const achUrl = `https://proxy.cors.dev/https://api.steampowered.com/ISteamUserStats/GetPlayerAchievements/v0001/?appid=${encodeURIComponent(appid)}&key=${encodeURIComponent(steamKey)}&steamid=${encodeURIComponent(steamId)}`;
+                tasks.push(
+                    fetch(achUrl)
+                        .then(r => r.ok ? r.json() : null)
+                        .then(data => {
+                            const stats = data?.playerstats;
+                            if (stats && stats.success && Array.isArray(stats.achievements) && stats.achievements.length > 0) {
+                                const total = stats.achievements.length;
+                                const unlockedList = stats.achievements.filter(a => a.achieved === 1);
+                                const unlocked = unlockedList.length;
+                                const pct = Math.round((unlocked / total) * 100);
+
+                                libDrawerAchPct.textContent = `${pct}%`;
+                                libDrawerAchFraction.textContent = `${unlocked} / ${total} Unlocked`;
+                                libDrawerAchProgressBar.style.width = `${pct}%`;
+
+                                const sampleBadges = unlockedList.slice(-4).reverse();
+                                if (sampleBadges.length > 0) {
+                                    libDrawerRecentAchievements.innerHTML = sampleBadges.map(a => `
+                                        <span class="px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-400/25 text-[10px] font-mono text-emerald-200 truncate max-w-[190px]">
+                                            \u2713 ${escapeHtml(a.apiname.replace(/_/g, ' '))}
+                                        </span>
+                                    `).join('');
+                                }
+                            } else {
+                                libDrawerAchPct.textContent = "N/A";
+                                libDrawerAchFraction.textContent = "No public achievements";
+                            }
+                        })
+                        .catch(() => {
+                            libDrawerAchPct.textContent = "N/A";
+                            libDrawerAchFraction.textContent = "Achievements unavailable";
+                        })
+                );
+            }
+
+            const appDetailsUrl = `https://proxy.cors.dev/https://store.steampowered.com/api/appdetails?appids=${encodeURIComponent(appid)}&filters=basic,screenshots`;
+            tasks.push(
+                fetch(appDetailsUrl)
+                    .then(r => r.ok ? r.json() : null)
+                    .then(json => {
+                        const info = json?.[appid]?.data;
+                        if (info) {
+                            if (info.header_image) libDrawerBannerImg.src = info.header_image;
+                            if (Array.isArray(info.genres) && info.genres.length > 0) {
+                                const primaryGenre = info.genres[0].description;
+                                game.genre = primaryGenre;
+                                libDrawerGenreTag.textContent = primaryGenre.toUpperCase();
+                            }
+                            if (Array.isArray(info.screenshots) && info.screenshots.length > 0) {
+                                libDrawerScreenshotsTrack.innerHTML = info.screenshots.slice(0, 6).map(s => `
+                                    <img
+                                        src="${escapeHtml(s.path_thumbnail)}"
+                                        alt="${escapeHtml(game.title)} screenshot"
+                                        loading="lazy"
+                                        class="h-24 w-44 rounded-xl object-cover shrink-0 snap-start border border-white/10 bg-black/50"
+                                    />
+                                `).join('');
+                                libDrawerScreenshotsSection.classList.remove('hidden');
+                            }
+                        }
+                    })
+                    .catch(() => {})
+            );
+
+            await Promise.allSettled(tasks);
+            libDrawerLoadingBar.classList.add('hidden');
+        }
+
+        function closeLibraryStatsDrawer() {
+            libraryStatsDrawer.classList.remove('is-open');
+        }
+
+        closeLibStatsDrawerBtn.addEventListener('click', closeLibraryStatsDrawer);
+        libraryStatsDrawer.addEventListener('click', (e) => {
+            if (e.target === libraryStatsDrawer) closeLibraryStatsDrawer();
+        });
+
+        // "Find Similar Deals" jumps to Deals tab filtered by that game's genre
+        libDrawerFindSimilarBtn.addEventListener('click', () => {
+            if (!currentLibDrawerGame) return;
+            const genre = currentLibDrawerGame.genre || "Action";
+            closeLibraryStatsDrawer();
+            dealsGenreKeyword = genre;
+            switchTab('deals');
+            fetchCheapSharkDeals(dealsUpperPrice, genre);
+            showToast(`Searching Steam deals matching "${genre}"`);
+        });
+
+        libDrawerRemoveBtn.addEventListener('click', () => {
+            if (!currentLibDrawerGame) return;
+            const id = currentLibDrawerGame.id;
+            closeLibraryStatsDrawer();
+            removeLibraryGame(id);
+        });
+
+        /**
+         * ===================================================================
+         * UPGRADE 3: AI-POWERED MERCH TAB (Gemini 2.5 Flash JSON)
+         * ===================================================================
+         */
+        function buildFallbackMerchItems(top5Games) {
+            const items = [];
+            const templates = [
+                {
+                    cat: "Apparel",
+                    nameSuffix: "Embroidered Heavyweight Hoodie",
+                    price: "$54.00",
+                    desc: "Heavyweight cotton pullover featuring subtle embroidered iconography and woven sleeve tag.",
+                    store: "https://www.fangamer.com/search?q="
+                },
+                {
+                    cat: "Collectibles",
+                    nameSuffix: "Deluxe Desk Mat & Enamel Pin Set",
+                    price: "$32.00",
+                    desc: "Stitched-edge XL neoprene desk mat paired with hard-enamel collector pins.",
+                    store: "https://www.google.com/search?tbm=shop&q="
+                },
+                {
+                    cat: "Vinyl/Books",
+                    nameSuffix: "Official Hardcover Art Book & Vinyl OST",
+                    price: "$45.00",
+                    desc: "Foil-stamped concept art compendium and audiophile pressing of the original soundtrack.",
+                    store: "https://www.google.com/search?tbm=shop&q="
+                }
+            ];
+
+            top5Games.forEach((game, gIdx) => {
+                const count = gIdx < 2 ? 3 : 2; // 3 + 3 + 2 + 2 + 2 = 12 items
+                for (let i = 0; i < count; i++) {
+                    const tpl = templates[i % templates.length];
+                    const query = encodeURIComponent(`${game.title} ${tpl.nameSuffix}`);
+                    items.push({
+                        gameTitle: game.title,
+                        itemName: `${game.title} ${tpl.nameSuffix}`,
+                        category: tpl.cat,
+                        estimatedPrice: tpl.price,
+                        description: tpl.desc,
+                        searchUrl: `${tpl.store}${query}`
+                    });
+                }
+            });
+            return items.slice(0, 12);
+        }
+
+        async function generateAIMerch(forceRefresh = false) {
+            const top5 = [...libraryGames].sort((a, b) => b.hours - a.hours).slice(0, 5);
+            if (top5.length === 0) {
+                renderMerchCards([]);
+                return;
+            }
+
+            if (!forceRefresh && Array.isArray(aiMerchItems) && aiMerchItems.length > 0) {
+                renderMerchCards(aiMerchItems);
+                return;
+            }
+
+            if (isGeneratingMerch) return;
+            isGeneratingMerch = true;
+            merchLoadingBanner.classList.remove('hidden');
+            merchFeedContainer.innerHTML = '';
+
+            const gameListStr = top5.map((g, i) => `${i + 1}. ${g.title} (${g.hours} hrs)`).join(', ');
+            const prompt = `Based on my top 5 most-played PC games: ${gameListStr}. Return a JSON array of exactly 12 real, officially licensed or well-known fan merch items distributed across those 5 games (such as specific art books, vinyl soundtracks, plushies, desk mats, figurines, or hoodies). Each object must have: gameTitle (matching one of the 5 game titles), itemName, category (strictly one of: "Apparel", "Collectibles", or "Vinyl/Books"), estimatedPrice (e.g. "$38.00"), description (1 concise sentence), and searchUrl (a valid Google Shopping or Fangamer search URL for that exact item).`;
+
+            const customGeminiKey = (localStorage.getItem(STORAGE_KEYS.GEMINI_API_KEY) || "").trim();
+            const apiKey = customGeminiKey || "";
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+            const payload = {
+                contents: [{ parts: [{ text: prompt }] }],
+                generationConfig: {
+                    responseMimeType: "application/json",
+                    responseSchema: {
+                        type: "ARRAY",
+                        items: {
+                            type: "OBJECT",
+                            properties: {
+                                gameTitle: { type: "STRING" },
+                                itemName: { type: "STRING" },
+                                category: { type: "STRING" },
+                                estimatedPrice: { type: "STRING" },
+                                description: { type: "STRING" },
+                                searchUrl: { type: "STRING" }
+                            },
+                            required: ["gameTitle", "itemName", "category", "estimatedPrice", "description", "searchUrl"]
+                        }
+                    }
+                }
+            };
+
+            try {
+                const res = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!res.ok) throw new Error(`Gemini HTTP ${res.status}`);
+                const result = await res.json();
+                const rawText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+                const parsed = JSON.parse(rawText);
+
+                if (Array.isArray(parsed) && parsed.length > 0) {
+                    aiMerchItems = parsed.slice(0, 12);
+                    localStorage.setItem(STORAGE_KEYS.AI_MERCH_CACHE, JSON.stringify(aiMerchItems));
+                    showToast("Refreshed 12 AI merch items");
+                } else {
+                    throw new Error("Empty Gemini array");
+                }
+            } catch (err) {
+                aiMerchItems = buildFallbackMerchItems(top5);
+                localStorage.setItem(STORAGE_KEYS.AI_MERCH_CACHE, JSON.stringify(aiMerchItems));
+            } finally {
+                isGeneratingMerch = false;
+                merchLoadingBanner.classList.add('hidden');
+                renderMerchCards(aiMerchItems);
+            }
+        }
+
+        function renderMerchCards(items) {
+            const top5 = [...libraryGames].sort((a, b) => b.hours - a.hours).slice(0, 5);
+
+            if (activeTab === "merch") {
+                headerModeLabel.textContent = "\u2022 AI MERCH";
+                headerCounterBadge.textContent = `${items.length} ITEMS`;
+            }
+
+            if (!items || items.length === 0) {
+                merchFeedContainer.innerHTML = `<p class="py-8 text-center text-xs font-mono text-white/50">Tap Refresh Merch to generate curated drops.</p>`;
+                return;
+            }
+
+            // Group items by gameTitle
+            const grouped = new Map();
+            top5.forEach(g => grouped.set(g.title.toLowerCase(), { game: g, items: [] }));
+
+            items.forEach(item => {
+                const key = (item.gameTitle || "").toLowerCase();
+                let matchedKey = [...grouped.keys()].find(k => k === key || k.includes(key) || key.includes(k));
+                if (!matchedKey) {
+                    matchedKey = key;
+                    grouped.set(matchedKey, {
+                        game: { title: item.gameTitle || "Featured Game", hours: 50, genre: "PC Game", palette: ["#e11d48", "#9f1239", "#4c0519"] },
+                        items: []
+                    });
+                }
+                grouped.get(matchedKey).items.push(item);
+            });
+
+            const groupsArray = [...grouped.values()].filter(g => g.items.length > 0);
+            if (activeMerchIdx >= groupsArray.length) activeMerchIdx = 0;
+
+            const badgeColorMap = {
+                "Apparel": "bg-pink-500/20 text-pink-200 border-pink-400/30",
+                "Collectibles": "bg-amber-500/20 text-amber-200 border-amber-400/30",
+                "Vinyl/Books": "bg-indigo-500/20 text-indigo-200 border-indigo-400/30"
+            };
+
+            merchFeedContainer.innerHTML = groupsArray.map((group, gIdx) => {
+                const g = group.game;
+                const coverUrl = g.appid
+                    ? `https://steamcdn-a.akamaihd.net/steam/apps/${g.appid}/library_600x900.jpg`
+                    : (g.thumb || '');
+
+                return `
+                    <section data-merch-idx="${gIdx}" class="merch-group-block space-y-2">
+                        <!-- Game Group Header -->
+                        <div class="flex items-center justify-between px-1">
+                            <div class="flex items-center gap-2 min-w-0">
+                                ${coverUrl ? `<img src="${escapeHtml(coverUrl)}" alt="" class="w-5 h-7 rounded object-cover shrink-0 bg-white/10" onerror="this.style.display='none'">` : ''}
+                                <h3 class="text-xs sm:text-sm font-black text-white truncate">${escapeHtml(g.title)}</h3>
+                            </div>
+                            <span class="text-[10px] font-mono text-white/45 shrink-0">${g.hours} HRS LOGGED</span>
+                        </div>
+
+                        <!-- Product Preview Cards -->
+                        <div class="space-y-2">
+                            ${group.items.map(prod => {
+                                const cat = prod.category || "Collectibles";
+                                const badgeStyle = badgeColorMap[cat] || "bg-white/15 text-white border-white/20";
+                                const safeUrl = prod.searchUrl && prod.searchUrl.startsWith('http')
+                                    ? prod.searchUrl
+                                    : `https://www.google.com/search?tbm=shop&q=${encodeURIComponent(prod.itemName)}`;
+
+                                return `
+                                    <a
+                                        href="${escapeHtml(safeUrl)}"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        class="block glass-card rounded-2xl p-3 hover:border-white/30 transition group"
+                                    >
+                                        <div class="flex items-start justify-between gap-2.5">
+                                            <div class="min-w-0">
+                                                <div class="flex items-center gap-1.5 mb-1">
+                                                    <span class="text-[9px] font-mono font-extrabold uppercase px-2 py-0.5 rounded-full border ${badgeStyle}">
+                                                        ${escapeHtml(cat)}
+                                                    </span>
+                                                    <span class="text-xs font-mono font-black text-emerald-300">
+                                                        ${escapeHtml(prod.estimatedPrice || "$35.00")}
+                                                    </span>
+                                                </div>
+                                                <h4 class="text-xs sm:text-sm font-extrabold text-white group-hover:underline leading-snug">
+                                                    ${escapeHtml(prod.itemName)}
+                                                </h4>
+                                                <p class="text-[11px] text-white/65 leading-snug mt-1">
+                                                    ${escapeHtml(prod.description)}
+                                                </p>
+                                            </div>
+                                            <span class="shrink-0 mt-1 px-2.5 py-1 rounded-full bg-white text-black text-[10px] font-black group-hover:scale-105 transition">
+                                                Buy &nearr;
+                                            </span>
+                                        </div>
+                                    </a>
+                                `;
+                            }).join('')}
+                        </div>
+                    </section>
+                `;
+            }).join('');
+
+            document.querySelectorAll('.merch-group-block').forEach(el => {
+                const idx = parseInt(el.dataset.merchIdx, 10);
+                el.addEventListener('click', () => {
+                    activeMerchIdx = idx;
+                    updateSpotlight(groupsArray[idx].game, "merch");
+                });
+            });
+
+            if (activeTab === "merch" && groupsArray[activeMerchIdx]) {
+                updateSpotlight(groupsArray[activeMerchIdx].game, "merch");
+            }
+        }
+
+        refreshMerchBtn.addEventListener('click', () => generateAIMerch(true));
+
+        /**
+         * ===================================================================
+         * UPGRADE 4: FEED & WATCHLIST TAB (Reddit RSS + Steam News + Notes)
+         * ===================================================================
+         */
+        async function fetchLiveGamingFeed(force = false) {
+            if (!force && redditFeedItems.length > 0 && steamNewsItems.length > 0) {
+                renderActiveFeedSource();
+                return;
+            }
+
+            feedLoadingBanner.classList.remove('hidden');
+            feedLoadingText.textContent = feedSource === "reddit"
+                ? "Fetching r/GameDeals & r/pcgaming hot threads..."
+                : "Fetching official Steam patch notes & news...";
+            liveFeedList.innerHTML = '';
+
+            // 1. Fetch Reddit RSS feeds via rss2json
+            const rssUrls = [
+                { sub: "r/GameDeals", url: "https://api.rss2json.com/v1/api.json?rss_url=https://www.reddit.com/r/GameDeals/hot.rss" },
+                { sub: "r/pcgaming", url: "https://api.rss2json.com/v1/api.json?rss_url=https://www.reddit.com/r/pcgaming/hot.rss" }
+            ];
+
+            const redditPromises = rssUrls.map(src =>
+                fetch(src.url)
+                    .then(r => r.ok ? r.json() : null)
+                    .then(data => (data?.items || []).slice(0, 6).map(item => ({
+                        id: `reddit-${item.guid || item.link}`,
+                        source: src.sub,
+                        title: decodeHtmlEntities(item.title),
+                        link: item.link,
+                        pubDate: item.pubDate ? new Date(item.pubDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : "Hot",
+                        snippet: stripHtml(item.description || "").slice(0, 120)
+                    })))
+                    .catch(() => [])
+            );
+
+            // 2. Fetch Official Steam News for Top 3 Most-Played Games
+            const top3WithAppId = [...libraryGames]
+                .filter(g => g.appid)
+                .sort((a, b) => b.hours - a.hours)
+                .slice(0, 3);
+
+            const steamPromises = top3WithAppId.map(game => {
+                const newsUrl = `https://proxy.cors.dev/https://api.steampowered.com/ISteamNews/GetNewsForApp/v0002/?appid=${encodeURIComponent(game.appid)}&count=3&maxlength=200&format=json`;
+                return fetch(newsUrl)
+                    .then(r => r.ok ? r.json() : null)
+                    .then(data => (data?.appnews?.newsitems || []).map(n => ({
+                        id: `steamnews-${n.gid}`,
+                        source: game.title,
+                        title: n.title,
+                        link: n.url,
+                        pubDate: n.date ? new Date(n.date * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : "Update",
+                        snippet: stripHtml(n.contents || "").slice(0, 130)
+                    })))
+                    .catch(() => []);
+            });
+
+            const [r1, r2] = await Promise.all(redditPromises);
+            // Interleave r/GameDeals and r/pcgaming
+            const mergedReddit = [];
+            const maxLen = Math.max(r1.length, r2.length);
+            for (let i = 0; i < maxLen; i++) {
+                if (r1[i]) mergedReddit.push(r1[i]);
+                if (r2[i]) mergedReddit.push(r2[i]);
+            }
+            redditFeedItems = mergedReddit;
+
+            const steamResults = await Promise.all(steamPromises);
+            steamNewsItems = steamResults.flat();
+
+            feedLoadingBanner.classList.add('hidden');
+            renderActiveFeedSource();
+        }
+
+        function renderActiveFeedSource() {
+            const list = feedSource === "reddit" ? redditFeedItems : steamNewsItems;
+
+            if (activeTab === "feed") {
+                headerModeLabel.textContent = feedSubView === "live" ? "\u2022 GAMING FEED" : "\u2022 WATCHLIST";
+                headerCounterBadge.textContent = feedSubView === "live" ? `${list.length} STORIES` : `${watchlistItems.length} SAVED`;
+            }
+
+            if (list.length === 0) {
+                liveFeedList.innerHTML = `
+                    <div class="py-8 text-center text-xs font-mono text-white/50">
+                        ${feedSource === "reddit"
+                            ? "No Reddit stories loaded yet. Tap Refresh above."
+                            : "No Steam game updates found. Sync your Steam library to load news for your top 3 games."}
+                    </div>
+                `;
+                return;
+            }
+
+            liveFeedList.innerHTML = list.map(story => {
+                const isBookmarked = watchlistItems.some(w => w.id === story.id || w.title === story.title);
+
+                return `
+                    <article class="glass-card rounded-2xl p-3 flex items-start justify-between gap-2.5">
+                        <a
+                            href="${escapeHtml(story.link)}"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="min-w-0 flex-1 group"
+                        >
+                            <div class="flex items-center gap-1.5 mb-1">
+                                <span class="text-[9px] font-mono font-extrabold uppercase px-2 py-0.5 rounded-full bg-white/12 text-white/85">
+                                    ${escapeHtml(story.source)}
+                                </span>
+                                <span class="text-[10px] font-mono text-white/45">${escapeHtml(story.pubDate)}</span>
+                            </div>
+                            <h3 class="text-xs sm:text-sm font-extrabold text-white group-hover:underline leading-snug">
+                                ${escapeHtml(story.title)}
+                            </h3>
+                            ${story.snippet ? `
+                                <p class="text-[11px] text-white/55 line-clamp-2 mt-1 leading-snug">
+                                    ${escapeHtml(story.snippet)}
+                                </p>
+                            ` : ''}
+                        </a>
+
+                        <button
+                            type="button"
+                            data-story-id="${escapeHtml(story.id)}"
+                            class="bookmark-story-btn p-2 rounded-full ${isBookmarked ? 'bg-white text-black' : 'bg-white/10 hover:bg-white/20 text-white/75'} transition shrink-0"
+                            title="${isBookmarked ? 'Saved in Watchlist' : 'Bookmark to Watchlist'}"
+                        >
+                            <svg class="w-3.5 h-3.5" fill="${isBookmarked ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" />
+                            </svg>
+                        </button>
+                    </article>
+                `;
+            }).join('');
+
+            document.querySelectorAll('.bookmark-story-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const id = btn.dataset.storyId;
+                    const story = list.find(s => s.id === id);
+                    if (!story) return;
+                    toggleWatchlistStory(story);
+                    renderActiveFeedSource();
+                });
+            });
+
+            if (activeTab === "feed" && feedSubView === "live" && list[0]) {
+                updateSpotlight({
+                    title: list[0].title,
+                    sourceLabel: `${list[0].source} \u2022 ${list[0].pubDate}`,
+                    palette: ["#0284c7", "#312e81", "#0f172a"]
+                }, "feed");
+            }
+        }
+
+        function toggleWatchlistStory(story) {
+            const existsIdx = watchlistItems.findIndex(w => w.id === story.id || w.title === story.title);
+            if (existsIdx >= 0) {
+                watchlistItems.splice(existsIdx, 1);
+                showToast("Removed from Watchlist");
+            } else {
+                watchlistItems.unshift({
+                    id: story.id,
+                    type: "story",
+                    title: story.title,
+                    meta: `${story.source} \u2022 ${story.pubDate}`,
+                    url: story.link,
+                    savedAt: "Bookmarked"
+                });
+                showToast("Bookmarked to Watchlist");
+            }
+            saveWatchlistToStorage();
+        }
+
+        function addGameToWatchlist(item) {
+            if (!item) return;
+            const title = item.title;
+            const price = item.salePrice ? `$${parseFloat(item.salePrice).toFixed(2)}` : (item.price ? `$${item.price.toFixed(2)}` : "Tracked");
+            const appid = item.steamAppID || item.appid;
+            const url = item.dealID
+                ? `https://www.cheapshark.com/redirect?dealID=${encodeURIComponent(item.dealID)}`
+                : (appid ? `https://store.steampowered.com/app/${appid}` : `https://store.steampowered.com/search/?term=${encodeURIComponent(title)}`);
+
+            const exists = watchlistItems.some(w => w.title.toLowerCase() === title.toLowerCase());
+            if (exists) {
+                showToast(`${title} is already in Watchlist`);
+                return;
+            }
+
+            watchlistItems.unshift({
+                id: `wl-game-${Date.now()}`,
+                type: "game",
+                title,
+                meta: `${price} \u2022 ${item.genre || "Steam Game"}`,
+                url,
+                savedAt: "Wishlisted"
+            });
+            saveWatchlistToStorage();
+            showToast(`Added ${title} to Watchlist`);
+        }
+
+        function saveWatchlistToStorage() {
+            localStorage.setItem(STORAGE_KEYS.WATCHLIST_ITEMS, JSON.stringify(watchlistItems));
+            watchlistCountPill.textContent = watchlistItems.length;
+            renderWatchlistBoard();
+        }
+
+        function renderWatchlistBoard() {
+            watchlistCountPill.textContent = watchlistItems.length;
+
+            if (activeTab === "feed" && feedSubView === "watchlist") {
+                headerModeLabel.textContent = "\u2022 WATCHLIST";
+                headerCounterBadge.textContent = `${watchlistItems.length} SAVED`;
+            }
+
+            if (watchlistItems.length === 0) {
+                watchlistItemsContainer.innerHTML = `
+                    <div class="py-8 text-center text-xs font-mono text-white/45">
+                        Your Watchlist is empty. Bookmark Reddit threads, wishlist deals, or add a note above.
+                    </div>
+                `;
+                return;
+            }
+
+            const typeBadgeMap = {
+                game: { label: "WISHLIST", style: "bg-emerald-500/20 text-emerald-300" },
+                story: { label: "STORY", style: "bg-sky-500/20 text-sky-300" },
+                note: { label: "NOTE", style: "bg-amber-500/20 text-amber-300" }
+            };
+
+            watchlistItemsContainer.innerHTML = watchlistItems.map(item => {
+                const badge = typeBadgeMap[item.type] || typeBadgeMap.note;
+                return `
+                    <div class="glass-card rounded-2xl p-3 flex items-center justify-between gap-2.5">
+                        <div class="min-w-0 flex-1">
+                            <div class="flex items-center gap-1.5 mb-0.5">
+                                <span class="text-[9px] font-mono font-extrabold uppercase px-1.5 py-0.5 rounded ${badge.style}">
+                                    ${badge.label}
+                                </span>
+                                <span class="text-[10px] font-mono text-white/45 truncate">
+                                    ${escapeHtml(item.meta || item.savedAt)}
+                                </span>
+                            </div>
+                            ${item.url ? `
+                                <a href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer" class="text-xs sm:text-sm font-extrabold text-white hover:underline block truncate">
+                                    ${escapeHtml(item.title)} &nearr;
+                                </a>
+                            ` : `
+                                <p class="text-xs sm:text-sm font-bold text-white leading-snug">
+                                    ${escapeHtml(item.title)}
+                                </p>
+                            `}
+                        </div>
+
+                        <button
+                            type="button"
+                            onclick="removeWatchlistItem('${item.id}')"
+                            class="p-1.5 rounded-full hover:bg-white/10 text-white/40 hover:text-rose-400 transition shrink-0"
+                            title="Delete item"
+                        >
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                        </button>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        window.removeWatchlistItem = function(id) {
+            watchlistItems = watchlistItems.filter(w => w.id !== id);
+            saveWatchlistToStorage();
+            showToast("Removed from Watchlist");
+        };
+
+        addWatchlistNoteForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const text = watchlistNoteInput.value.trim();
+            if (!text) return;
+
+            watchlistItems.unshift({
+                id: `wl-note-${Date.now()}`,
+                type: "note",
+                title: text,
+                meta: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+                url: "",
+                savedAt: "Note"
+            });
+            watchlistNoteInput.value = "";
+            saveWatchlistToStorage();
+            showToast("Saved note to Watchlist");
+        });
+
+        feedSubLiveBtn.addEventListener('click', () => {
+            feedSubView = "live";
+            feedSubLiveBtn.className = "flex-1 py-1.5 px-3 rounded-full text-xs font-extrabold bg-white text-black transition";
+            feedSubWatchlistBtn.className = "flex-1 py-1.5 px-3 rounded-full text-xs font-bold text-white/65 hover:text-white transition flex items-center justify-center gap-1.5";
+            feedLiveSection.classList.remove('hidden');
+            feedWatchlistSection.classList.add('hidden');
+            renderActiveFeedSource();
+        });
+
+        feedSubWatchlistBtn.addEventListener('click', () => {
+            feedSubView = "watchlist";
+            feedSubWatchlistBtn.className = "flex-1 py-1.5 px-3 rounded-full text-xs font-extrabold bg-white text-black transition flex items-center justify-center gap-1.5";
+            feedSubLiveBtn.className = "flex-1 py-1.5 px-3 rounded-full text-xs font-bold text-white/65 hover:text-white transition";
+            feedWatchlistSection.classList.remove('hidden');
+            feedLiveSection.classList.add('hidden');
+            renderWatchlistBoard();
+        });
+
+        feedSourceRedditBtn.addEventListener('click', () => {
+            feedSource = "reddit";
+            feedSourceRedditBtn.className = "px-3 py-1 rounded-full text-[11px] font-mono font-bold bg-white/20 text-white transition";
+            feedSourceSteamBtn.className = "px-3 py-1 rounded-full text-[11px] font-mono font-bold bg-white/5 text-white/60 hover:text-white transition";
+            renderActiveFeedSource();
+        });
+
+        feedSourceSteamBtn.addEventListener('click', () => {
+            feedSource = "steam";
+            feedSourceSteamBtn.className = "px-3 py-1 rounded-full text-[11px] font-mono font-bold bg-white/20 text-white transition";
+            feedSourceRedditBtn.className = "px-3 py-1 rounded-full text-[11px] font-mono font-bold bg-white/5 text-white/60 hover:text-white transition";
+            renderActiveFeedSource();
+        });
+
+        refreshLiveFeedBtn.addEventListener('click', () => fetchLiveGamingFeed(true));
+
+        /**
+         * ===================================================================
+         * FOR YOU & DEALS (CheapShark API + Genre Filter + Deal Drawer)
+         * ===================================================================
+         */
+        function renderForYou() {
+            headerModeLabel.textContent = "\u2022 FOR YOU";
+            headerCounterBadge.textContent = `${forYouGames.length} PICKS`;
+
+            if (activeForYouIdx >= forYouGames.length) activeForYouIdx = 0;
+
+            forYouList.innerHTML = forYouGames.map((game, idx) => {
+                const isActive = idx === activeForYouIdx;
+                return `
+                    <div
+                        data-idx="${idx}"
+                        class="foryou-row lyric-row ${isActive ? 'is-active' : ''} py-2.5 px-2.5 flex items-center justify-between gap-3 cursor-pointer select-none"
+                    >
+                        <div class="min-w-0 flex items-center gap-2.5">
+                            <span class="text-[11px] font-mono text-white/40 w-4 shrink-0">${idx + 1}</span>
+                            <div class="min-w-0">
+                                <p class="row-title text-sm sm:text-[15px] font-extrabold tracking-tight truncate">
+                                    ${escapeHtml(game.title)}
+                                </p>
+                                <p class="text-[11px] text-white/50 truncate">
+                                    ${escapeHtml(game.genre)} &bull; ${game.matchScore}% match
+                                </p>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center gap-2 shrink-0 font-mono">
+                            <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-white/10 text-white/85">
+                                ${escapeHtml(game.discount)}
+                            </span>
+                            <span class="text-xs sm:text-sm font-black text-white">
+                                $${game.price.toFixed(2)}
+                            </span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            document.querySelectorAll('.foryou-row').forEach(row => {
+                const idx = parseInt(row.dataset.idx, 10);
+                row.addEventListener('click', () => {
+                    activeForYouIdx = idx;
+                    document.querySelectorAll('.foryou-row').forEach((r, i) => {
+                        r.classList.toggle('is-active', i === idx);
+                    });
+                    updateSpotlight(forYouGames[idx], "foryou");
+                    openDealDetailDrawer(forYouGames[idx], "foryou");
+                });
+            });
+
+            if (activeTab === "foryou") {
+                updateSpotlight(forYouGames[activeForYouIdx], "foryou");
+            }
+        }
+
+        async function fetchCheapSharkDeals(upperPrice = 20, genreKeyword = dealsGenreKeyword) {
+            dealsUpperPrice = upperPrice;
+            dealsGenreKeyword = genreKeyword || "";
+            isFetchingDeals = true;
+
+            if (dealsGenreKeyword) {
+                dealsGenreFilterChip.classList.remove('hidden');
+                dealsGenreFilterText.textContent = `Similar Genre: ${dealsGenreKeyword}`;
+            } else {
+                dealsGenreFilterChip.classList.add('hidden');
+            }
+
+            if (activeTab === "deals") {
+                headerModeLabel.textContent = upperPrice === 50 ? "\u2022 ALL DEALS" : `\u2022 DEALS <$${upperPrice}`;
+                dealsStatusBanner.classList.remove('hidden');
+                dealsStatusText.textContent = dealsGenreKeyword
+                    ? `Searching Steam deals matching "${dealsGenreKeyword}"...`
+                    : `Fetching live Steam deals under $${upperPrice}...`;
+                dealsList.innerHTML = '';
+            }
+
+            const titleParam = dealsGenreKeyword ? `&title=${encodeURIComponent(dealsGenreKeyword)}` : "";
+            const apiUrl = `https://www.cheapshark.com/api/1.0/deals?storeID=1&upperPrice=${upperPrice}&pageSize=20&onSale=1${titleParam}`;
+
+            try {
+                const response = await fetch(apiUrl);
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                let data = await response.json();
+
+                // If strict title search for genre returned empty, fallback to general deals under upperPrice
+                if ((!Array.isArray(data) || data.length === 0) && dealsGenreKeyword) {
+                    const fallbackRes = await fetch(`https://www.cheapshark.com/api/1.0/deals?storeID=1&upperPrice=${upperPrice}&pageSize=20&onSale=1`);
+                    if (fallbackRes.ok) data = await fallbackRes.json();
+                }
+
+                liveDeals = (Array.isArray(data) ? data : []).map((deal, idx) => ({
+                    dealID: deal.dealID,
+                    steamAppID: deal.steamAppID || null,
+                    title: deal.title,
+                    thumb: deal.steamAppID
+                        ? `https://steamcdn-a.akamaihd.net/steam/apps/${deal.steamAppID}/library_600x900.jpg`
+                        : deal.thumb,
+                    fallbackThumb: deal.thumb,
+                    salePrice: deal.salePrice,
+                    normalPrice: deal.normalPrice,
+                    savings: deal.savings,
+                    steamRatingText: deal.steamRatingText,
+                    steamRatingPercent: deal.steamRatingPercent,
+                    palette: DEAL_AMBIENT_PALETTES[idx % DEAL_AMBIENT_PALETTES.length]
+                }));
+
+                activeDealIdx = 0;
+                isFetchingDeals = false;
+                dealsStatusBanner.classList.add('hidden');
+                renderDeals();
+            } catch (err) {
+                isFetchingDeals = false;
+                dealsStatusBanner.classList.remove('hidden');
+                dealsStatusText.textContent = "Unable to reach CheapShark API right now. Tap a filter to retry.";
+            }
+        }
+
+        clearGenreFilterBtn.addEventListener('click', () => {
+            dealsGenreKeyword = "";
+            fetchCheapSharkDeals(dealsUpperPrice, "");
+        });
+
+        function renderDeals() {
+            if (activeTab === "deals") {
+                headerModeLabel.textContent = dealsUpperPrice === 50 ? "\u2022 ALL DEALS" : `\u2022 DEALS <$${dealsUpperPrice}`;
+                headerCounterBadge.textContent = `${liveDeals.length} LIVE`;
+            }
+
+            if (isFetchingDeals) return;
+
+            if (liveDeals.length === 0) {
+                dealsList.innerHTML = `<div class="py-8 text-center text-xs font-mono text-white/50">No live Steam deals found for this filter.</div>`;
+                return;
+            }
+
+            if (activeDealIdx >= liveDeals.length) activeDealIdx = 0;
+
+            dealsList.innerHTML = liveDeals.map((deal, idx) => {
+                const isActive = idx === activeDealIdx;
+                const savingsPct = Math.round(parseFloat(deal.savings) || 0);
+                const saleFormatted = parseFloat(deal.salePrice).toFixed(2);
+                const normalFormatted = parseFloat(deal.normalPrice).toFixed(2);
+                const listThumb = deal.fallbackThumb || deal.thumb;
+
+                return `
+                    <div
+                        data-idx="${idx}"
+                        class="deal-row lyric-row ${isActive ? 'is-active' : ''} py-2.5 px-2.5 flex items-center justify-between gap-2.5 cursor-pointer select-none"
+                    >
+                        <div class="min-w-0 flex items-center gap-2.5">
+                            <img
+                                src="${escapeHtml(listThumb)}"
+                                alt=""
+                                loading="lazy"
+                                class="w-10 h-6 rounded object-cover shrink-0 bg-white/10"
+                                onerror="this.style.display='none'"
+                            />
+                            <div class="min-w-0">
+                                <p class="row-title text-sm sm:text-[15px] font-extrabold tracking-tight truncate">
+                                    ${escapeHtml(deal.title)}
+                                </p>
+                                <p class="text-[11px] font-mono text-white/45 truncate">
+                                    Was $${normalFormatted} ${deal.steamRatingText ? '&bull; ' + escapeHtml(deal.steamRatingText) : ''}
+                                </p>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center gap-2 shrink-0 font-mono">
+                            <span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-emerald-400/20 text-emerald-300">
+                                -${savingsPct}%
+                            </span>
+                            <span class="text-xs sm:text-sm font-black text-white">
+                                $${saleFormatted}
+                            </span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            document.querySelectorAll('.deal-row').forEach(row => {
+                const idx = parseInt(row.dataset.idx, 10);
+                row.addEventListener('click', () => {
+                    activeDealIdx = idx;
+                    document.querySelectorAll('.deal-row').forEach((r, i) => {
+                        r.classList.toggle('is-active', i === idx);
+                    });
+                    updateSpotlight(liveDeals[idx], "deals");
+                    openDealDetailDrawer(liveDeals[idx], "deals");
+                });
+            });
+
+            if (activeTab === "deals") {
+                updateSpotlight(liveDeals[activeDealIdx], "deals");
+            }
+        }
+
+        /**
+         * Deal Detail Drawer (Deals & For You)
+         */
+        async function openDealDetailDrawer(item, mode) {
+            if (!item) return;
+            currentDrawerItem = item;
+
+            const steamAppID = item.steamAppID || item.appid || null;
+            const isDeal = mode === "deals";
+
+            const title = item.title;
+            const salePrice = isDeal ? parseFloat(item.salePrice) : (item.price ?? 0);
+            const normalPrice = isDeal ? parseFloat(item.normalPrice) : (item.originalPrice ?? salePrice);
+            const savingsPct = isDeal
+                ? Math.round(parseFloat(item.savings) || 0)
+                : (normalPrice > salePrice ? Math.round(((normalPrice - salePrice) / normalPrice) * 100) : 0);
+
+            const fallbackBanner = steamAppID
+                ? `https://steamcdn-a.akamaihd.net/steam/apps/${steamAppID}/header.jpg`
+                : (item.thumb || '');
+
+            const storeUrl = isDeal && item.dealID
+                ? `https://www.cheapshark.com/redirect?dealID=${encodeURIComponent(item.dealID)}`
+                : (steamAppID ? `https://store.steampowered.com/app/${steamAppID}` : `https://store.steampowered.com/search/?term=${encodeURIComponent(title)}`);
+
+            drawerTitle.textContent = title;
+            drawerStoreBadge.textContent = steamAppID
+                ? `${(item.storeName || "STEAM").toUpperCase()} \u2022 APP #${steamAppID}`
+                : `${(item.storeName || "PC STORE").toUpperCase()} INTEL`;
+            drawerGenrePill.textContent = (item.genre || item.storeName || "STEAM TITLE").toUpperCase();
+            drawerBannerImg.src = fallbackBanner;
+            drawerBannerImg.onerror = () => {
+                if (item.thumb && drawerBannerImg.src !== item.thumb) drawerBannerImg.src = item.thumb;
+            };
+
+            drawerSalePrice.textContent = salePrice > 0 ? `$${salePrice.toFixed(2)}` : "See Store";
+            if (normalPrice > salePrice) {
+                drawerNormalPrice.textContent = `$${normalPrice.toFixed(2)}`;
+                drawerNormalPrice.classList.remove('hidden');
+            } else {
+                drawerNormalPrice.classList.add('hidden');
+            }
+
+            if (savingsPct > 0) {
+                drawerSavingsPill.textContent = `SAVE ${savingsPct}%`;
+                drawerSavingsPill.classList.remove('hidden');
+            } else {
+                drawerSavingsPill.textContent = item.matchScore ? `${item.matchScore}% MATCH` : "FEATURED";
+            }
+
+            if (item.steamRatingPercent) {
+                drawerMetacriticBadge.textContent = `STEAM ${item.steamRatingPercent}%`;
+                drawerMetacriticBadge.classList.remove('hidden');
+            } else if (item.matchScore) {
+                drawerMetacriticBadge.textContent = `${item.matchScore}% MATCH`;
+                drawerMetacriticBadge.classList.remove('hidden');
+            } else {
+                drawerMetacriticBadge.classList.add('hidden');
+            }
+
+            drawerDescription.textContent = item.whyYouLikeIt || item.note || "Loading official Steam Store description...";
+            drawerBuyBtn.href = storeUrl;
+            drawerScreenshotsSection.classList.add('hidden');
+            drawerScreenshotsTrack.innerHTML = '';
+
+            dealDetailDrawer.classList.add('is-open');
+
+            if (steamAppID) {
+                drawerLoadingBar.classList.remove('hidden');
+                const steamStoreUrl = `https://proxy.cors.dev/https://store.steampowered.com/api/appdetails?appids=${encodeURIComponent(steamAppID)}&filters=basic,price_overview,screenshots`;
+
+                try {
+                    const res = await fetch(steamStoreUrl);
+                    if (res.ok) {
+                        const json = await res.json();
+                        const appEntry = json?.[steamAppID];
+                        if (appEntry && appEntry.success && appEntry.data) {
+                            const data = appEntry.data;
+                            if (data.header_image) drawerBannerImg.src = data.header_image;
+                            if (data.short_description) drawerDescription.textContent = decodeHtmlEntities(data.short_description);
+                            if (data.metacritic && data.metacritic.score) {
+                                drawerMetacriticBadge.textContent = `MC ${data.metacritic.score}`;
+                                drawerMetacriticBadge.classList.remove('hidden');
+                            }
+                            if (data.price_overview) {
+                                const po = data.price_overview;
+                                if (po.final_formatted) drawerSalePrice.textContent = po.final_formatted;
+                                if (po.discount_percent > 0 && po.initial_formatted) {
+                                    drawerNormalPrice.textContent = po.initial_formatted;
+                                    drawerNormalPrice.classList.remove('hidden');
+                                    drawerSavingsPill.textContent = `SAVE ${po.discount_percent}%`;
+                                }
+                            }
+                            if (Array.isArray(data.screenshots) && data.screenshots.length > 0) {
+                                drawerScreenshotsTrack.innerHTML = data.screenshots.slice(0, 6).map(shot => `
+                                    <img
+                                        src="${escapeHtml(shot.path_thumbnail)}"
+                                        alt="${escapeHtml(title)} screenshot"
+                                        loading="lazy"
+                                        class="h-24 w-44 rounded-xl object-cover shrink-0 snap-start border border-white/10 bg-black/50"
+                                    />
+                                `).join('');
+                                drawerScreenshotsSection.classList.remove('hidden');
+                            }
+                        }
+                    }
+                } catch (e) {} finally {
+                    drawerLoadingBar.classList.add('hidden');
+                }
+            }
+        }
+
+        function closeDealDetailDrawer() {
+            dealDetailDrawer.classList.remove('is-open');
+        }
+
+        closeDetailDrawerBtn.addEventListener('click', closeDealDetailDrawer);
+        dealDetailDrawer.addEventListener('click', (e) => {
+            if (e.target === dealDetailDrawer) closeDealDetailDrawer();
+        });
+
+        drawerWishlistBtn.addEventListener('click', () => {
+            if (currentDrawerItem) addGameToWatchlist(currentDrawerItem);
+        });
+
+        /**
+         * ===================================================================
+         * GLOBAL INSTANT DUAL SEARCH (Local Library + 400ms Debounced Deals)
+         * ===================================================================
+         */
+        let searchDebounceTimer = null;
+        let activeSearchAbortController = null;
+        let currentSearchLibMatches = [];
+        let currentSearchDealMatches = [];
+
+        function closeGlobalSearchOverlay() {
+            globalSearchOverlay.classList.add('hidden');
+        }
+
+        function resetGlobalSearch() {
+            if (searchDebounceTimer) clearTimeout(searchDebounceTimer);
+            if (activeSearchAbortController) activeSearchAbortController.abort();
+            globalSearchInput.value = '';
+            clearGlobalSearchBtn.classList.add('hidden');
+            globalSearchSpinner.classList.add('hidden');
+            closeGlobalSearchOverlay();
+        }
+
+        function renderLocalSearchMatches(query) {
+            const q = query.trim().toLowerCase();
+            if (!q) {
+                currentSearchLibMatches = [];
+                return;
+            }
+
+            currentSearchLibMatches = libraryGames
+                .filter(g => g.title.toLowerCase().includes(q) || (g.genre && g.genre.toLowerCase().includes(q)))
+                .sort((a, b) => b.hours - a.hours)
+                .slice(0, 6);
+
+            searchLibCountBadge.textContent = `${currentSearchLibMatches.length} FOUND`;
+
+            if (currentSearchLibMatches.length === 0) {
+                searchLibResultsList.innerHTML = `<p class="px-2 py-2 text-[11px] font-mono text-white/40">No matching games in your library.</p>`;
+                return;
+            }
+
+            searchLibResultsList.innerHTML = currentSearchLibMatches.map((game, idx) => {
+                const coverUrl = game.appid
+                    ? `https://steamcdn-a.akamaihd.net/steam/apps/${game.appid}/library_600x900.jpg`
+                    : (game.thumb || '');
+                return `
+                    <button
+                        type="button"
+                        data-lib-search-idx="${idx}"
+                        class="search-lib-hit w-full text-left px-2.5 py-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.12] flex items-center justify-between gap-2.5 transition"
+                    >
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            ${coverUrl ? `<img src="${escapeHtml(coverUrl)}" alt="" class="w-7 h-9 rounded object-cover shrink-0 bg-white/10" onerror="this.style.display='none'">` : ''}
+                            <div class="min-w-0">
+                                <p class="text-xs font-extrabold text-white truncate">${escapeHtml(game.title)}</p>
+                                <p class="text-[10px] font-mono text-white/50 truncate">${escapeHtml(game.genre || 'PC Game')}</p>
+                            </div>
+                        </div>
+                        <span class="px-2 py-0.5 rounded-full bg-white/12 font-mono text-[10px] font-bold text-white shrink-0">
+                            ${game.hours} hrs
+                        </span>
+                    </button>
+                `;
+            }).join('');
+
+            document.querySelectorAll('.search-lib-hit').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const idx = parseInt(btn.dataset.libSearchIdx, 10);
+                    const game = currentSearchLibMatches[idx];
+                    if (!game) return;
+                    closeGlobalSearchOverlay();
+                    updateSpotlight(game, "library");
+                    openLibraryStatsDrawer(game);
+                });
+            });
+        }
+
+        function renderStoreSearchMatches() {
+            if (currentSearchDealMatches.length === 0) {
+                searchStoreResultsList.innerHTML = `<p class="px-2 py-2 text-[11px] font-mono text-white/40">No live store deals matched that title.</p>`;
+                return;
+            }
+
+            searchStoreResultsList.innerHTML = currentSearchDealMatches.map((deal, idx) => {
+                const savingsPct = Math.round(parseFloat(deal.savings) || 0);
+                const saleFormatted = parseFloat(deal.salePrice).toFixed(2);
+                const normalFormatted = parseFloat(deal.normalPrice).toFixed(2);
+                const thumbUrl = deal.fallbackThumb || deal.thumb;
+
+                return `
+                    <button
+                        type="button"
+                        data-deal-search-idx="${idx}"
+                        class="search-deal-hit w-full text-left px-2.5 py-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.12] flex items-center justify-between gap-2.5 transition"
+                    >
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            ${thumbUrl ? `<img src="${escapeHtml(thumbUrl)}" alt="" class="w-10 h-6 rounded object-cover shrink-0 bg-white/10" onerror="this.style.display='none'">` : ''}
+                            <div class="min-w-0">
+                                <p class="text-xs font-extrabold text-white truncate">${escapeHtml(deal.title)}</p>
+                                <p class="text-[10px] font-mono text-white/50 truncate">
+                                    ${escapeHtml(deal.storeName)} &bull; Was $${normalFormatted}
+                                </p>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center gap-1.5 shrink-0 font-mono">
+                            ${savingsPct > 0 ? `
+                                <span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-emerald-400/20 text-emerald-300">
+                                    -${savingsPct}%
+                                </span>
+                            ` : ''}
+                            <span class="text-xs font-black text-white">
+                                $${saleFormatted}
+                            </span>
+                        </div>
+                    </button>
+                `;
+            }).join('');
+
+            document.querySelectorAll('.search-deal-hit').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const idx = parseInt(btn.dataset.dealSearchIdx, 10);
+                    const deal = currentSearchDealMatches[idx];
+                    if (!deal) return;
+                    closeGlobalSearchOverlay();
+                    updateSpotlight(deal, "deals");
+                    openDealDetailDrawer(deal, "deals");
+                });
+            });
+        }
+
+        async function queryGlobalCheapSharkDeals(query) {
+            if (activeSearchAbortController) activeSearchAbortController.abort();
+            activeSearchAbortController = new AbortController();
+
+            globalSearchSpinner.classList.remove('hidden');
+            searchStoreStatusBadge.textContent = "Searching stores...";
+
+            const url = `https://www.cheapshark.com/api/1.0/deals?title=${encodeURIComponent(query)}&pageSize=12`;
+
+            try {
+                const res = await fetch(url, { signal: activeSearchAbortController.signal });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const data = await res.json();
+
+                currentSearchDealMatches = (Array.isArray(data) ? data : []).map((deal, idx) => {
+                    const storeName = CHEAPSHARK_STORES[String(deal.storeID)] || `Store #${deal.storeID}`;
+                    return {
+                        dealID: deal.dealID,
+                        steamAppID: deal.steamAppID || null,
+                        storeID: deal.storeID,
+                        storeName,
+                        genre: storeName,
+                        title: deal.title,
+                        thumb: deal.steamAppID
+                            ? `https://steamcdn-a.akamaihd.net/steam/apps/${deal.steamAppID}/library_600x900.jpg`
+                            : deal.thumb,
+                        fallbackThumb: deal.thumb,
+                        salePrice: deal.salePrice,
+                        normalPrice: deal.normalPrice,
+                        savings: deal.savings,
+                        steamRatingText: deal.steamRatingText,
+                        steamRatingPercent: deal.steamRatingPercent,
+                        palette: DEAL_AMBIENT_PALETTES[idx % DEAL_AMBIENT_PALETTES.length]
+                    };
+                });
+
+                searchStoreStatusBadge.textContent = `${currentSearchDealMatches.length} DEALS`;
+                renderStoreSearchMatches();
+            } catch (err) {
+                if (err.name !== 'AbortError') {
+                    searchStoreStatusBadge.textContent = "Offline";
+                    searchStoreResultsList.innerHTML = `<p class="px-2 py-2 text-[11px] font-mono text-white/40">Unable to fetch live deals right now.</p>`;
+                }
+            } finally {
+                globalSearchSpinner.classList.add('hidden');
+            }
+        }
+
+        globalSearchInput.addEventListener('input', () => {
+            const query = globalSearchInput.value;
+            if (!query.trim()) {
+                resetGlobalSearch();
+                return;
+            }
+
+            clearGlobalSearchBtn.classList.remove('hidden');
+            globalSearchOverlay.classList.remove('hidden');
+
+            // 1. Instant local library filtering
+            renderLocalSearchMatches(query);
+
+            // 2. 400ms debounced CheapShark store deals query
+            if (searchDebounceTimer) clearTimeout(searchDebounceTimer);
+            searchStoreStatusBadge.textContent = "Waiting...";
+            searchStoreResultsList.innerHTML = `<p class="px-2 py-2 text-[11px] font-mono text-white/45">Searching Steam, GOG &amp; Epic deals...</p>`;
+
+            searchDebounceTimer = setTimeout(() => {
+                queryGlobalCheapSharkDeals(query.trim());
+            }, 400);
+        });
+
+        globalSearchInput.addEventListener('focus', () => {
+            if (globalSearchInput.value.trim()) {
+                globalSearchOverlay.classList.remove('hidden');
+            }
+        });
+
+        clearGlobalSearchBtn.addEventListener('click', () => {
+            resetGlobalSearch();
+            globalSearchInput.focus();
+        });
+
+        document.addEventListener('click', (e) => {
+            if (!globalSearchWrapper.contains(e.target)) {
+                closeGlobalSearchOverlay();
+            }
+        });
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                closeGlobalSearchOverlay();
+                closeDealDetailDrawer();
+                closeLibraryStatsDrawer();
+                closeSettingsModal();
+            }
+        });
+
+        /**
+         * Bottom Dock Navigation Switching
+         */
+        function switchTab(tab) {
+            activeTab = tab;
+            closeGlobalSearchOverlay();
+
+            dockTabBtns.forEach(btn => {
+                const isSelected = btn.dataset.tab === tab;
+                btn.classList.toggle('active', isSelected);
+                if (isSelected) {
+                    btn.className = "dock-tab-btn active px-2.5 py-1.5 rounded-full text-[11px] font-extrabold transition bg-white text-black shadow";
+                } else {
+                    btn.className = "dock-tab-btn px-2 py-1.5 rounded-full text-[11px] font-bold transition text-white/60 hover:text-white";
+                }
+            });
+
+            viewForYou.classList.toggle('hidden', tab !== 'foryou');
+            viewDeals.classList.toggle('hidden', tab !== 'deals');
+            viewLibrary.classList.toggle('hidden', tab !== 'library');
+            viewMerch.classList.toggle('hidden', tab !== 'merch');
+            viewFeed.classList.toggle('hidden', tab !== 'feed');
+
+            if (tab === 'deals') {
+                dockBudgetGroup.classList.remove('hidden');
+                dockBudgetGroup.classList.add('flex');
+                if (liveDeals.length === 0 && !isFetchingDeals) {
+                    fetchCheapSharkDeals(dealsUpperPrice);
+                } else {
+                    renderDeals();
+                }
+            } else {
+                dockBudgetGroup.classList.add('hidden');
+                dockBudgetGroup.classList.remove('flex');
+            }
+
+            if (tab === 'foryou') {
+                renderForYou();
+            } else if (tab === 'library') {
+                renderLibrary();
+            } else if (tab === 'merch') {
+                generateAIMerch(false);
+            } else if (tab === 'feed') {
+                fetchLiveGamingFeed(false);
+                renderWatchlistBoard();
+            }
+        }
+
+        dockTabBtns.forEach(btn => {
+            btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+        });
+
+        // Budget Filter Pills (<$10, <$20, All -> upperPrice=50)
+        budgetFilterBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                const upper = parseInt(btn.dataset.upper, 10);
+                budgetFilterBtns.forEach(b => {
+                    const isMatch = b === btn;
+                    b.classList.toggle('active', isMatch);
+                    b.className = isMatch
+                        ? "budget-filter-btn active px-1.5 py-1 rounded-full text-[10px] font-mono font-bold transition bg-white/20 text-white"
+                        : "budget-filter-btn px-1.5 py-1 rounded-full text-[10px] font-mono font-bold transition text-white/60 hover:text-white bg-white/5";
+                });
+                fetchCheapSharkDeals(upper, dealsGenreKeyword);
+            });
+        });
+
+        // Library Quick-Log & Removal Helpers
+        addGameForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const title = gameTitleInput.value.trim();
+            const hours = parseInt(gameHoursInput.value, 10);
+            if (!title || isNaN(hours) || hours <= 0) return;
+
+            const existing = libraryGames.find(g => g.title.toLowerCase() === title.toLowerCase());
+            if (existing) {
+                existing.hours += hours;
+                existing.lastPlayedTimestamp = Math.floor(Date.now() / 1000);
+                showToast(`Added +${hours} hrs to ${existing.title}`);
+            } else {
+                const palette = DEAL_AMBIENT_PALETTES[libraryGames.length % DEAL_AMBIENT_PALETTES.length];
+                libraryGames.unshift({
+                    id: `lib-${Date.now()}`,
+                    appid: null,
+                    title,
+                    hours,
+                    playtime2Weeks: hours,
+                    lastPlayedTimestamp: Math.floor(Date.now() / 1000),
+                    genre: "PC Game",
+                    thumb: "",
+                    palette,
+                    note: `${hours} hrs logged manually in your PC library.`
+                });
+                showToast(`Logged ${title} (${hours} hrs)`);
+            }
+
+            localStorage.setItem(STORAGE_KEYS.SYNCED_LIBRARY, JSON.stringify(libraryGames));
+            gameTitleInput.value = '';
+            gameHoursInput.value = '';
+            renderLibrary();
+        });
+
+        function removeLibraryGame(id) {
+            libraryGames = libraryGames.filter(g => g.id !== id);
+            localStorage.setItem(STORAGE_KEYS.SYNCED_LIBRARY, JSON.stringify(libraryGames));
+            renderLibrary();
+            showToast("Removed game from Library");
+        }
+
+        resetSampleBtn.addEventListener('click', () => {
+            libraryGames = [...DEFAULT_LIBRARY];
+            localStorage.setItem(STORAGE_KEYS.SYNCED_LIBRARY, JSON.stringify(libraryGames));
+            activeLibIdx = 0;
+            renderLibrary();
+            showToast("Restored sample PC library");
+        });
+
+        // Steam & Gemini Settings Modal Logic
+        function openSettingsModal() {
+            steamApiKeyInput.value = localStorage.getItem(STORAGE_KEYS.STEAM_API_KEY) || DEFAULT_STEAM_API_KEY;
+            steamId64Input.value = localStorage.getItem(STORAGE_KEYS.STEAM_ID_64) || "";
+            geminiApiKeyInput.value = localStorage.getItem(STORAGE_KEYS.GEMINI_API_KEY) || "";
+            steamSyncStatusBox.classList.add('hidden');
+            settingsModal.classList.remove('hidden');
+            settingsModal.classList.add('flex');
+        }
+
+        function closeSettingsModal() {
+            settingsModal.classList.add('hidden');
+            settingsModal.classList.remove('flex');
+        }
+
+        openSettingsBtn.addEventListener('click', openSettingsModal);
+        openSettingsInlineBtn.addEventListener('click', openSettingsModal);
+        closeSettingsModalBtn.addEventListener('click', closeSettingsModal);
+        settingsModal.addEventListener('click', (e) => {
+            if (e.target === settingsModal) closeSettingsModal();
+        });
+
+        saveSteamCredsBtn.addEventListener('click', () => {
+            const key = steamApiKeyInput.value.trim() || DEFAULT_STEAM_API_KEY;
+            const id64 = steamId64Input.value.trim();
+            const gemKey = geminiApiKeyInput.value.trim();
+
+            localStorage.setItem(STORAGE_KEYS.STEAM_API_KEY, key);
+            localStorage.setItem(STORAGE_KEYS.STEAM_ID_64, id64);
+            if (gemKey) {
+                localStorage.setItem(STORAGE_KEYS.GEMINI_API_KEY, gemKey);
+            } else {
+                localStorage.removeItem(STORAGE_KEYS.GEMINI_API_KEY);
+            }
+
+            steamSyncStatusBox.classList.remove('hidden');
+            steamSyncStatusBox.textContent = "Saved credentials to localStorage.";
+            showToast("Settings saved");
+        });
+
+        syncSteamLibraryBtn.addEventListener('click', async () => {
+            const steamKey = steamApiKeyInput.value.trim() || DEFAULT_STEAM_API_KEY;
+            const steamId = steamId64Input.value.trim();
+            const gemKey = geminiApiKeyInput.value.trim();
+
+            localStorage.setItem(STORAGE_KEYS.STEAM_API_KEY, steamKey);
+            localStorage.setItem(STORAGE_KEYS.STEAM_ID_64, steamId);
+            if (gemKey) {
+                localStorage.setItem(STORAGE_KEYS.GEMINI_API_KEY, gemKey);
+            } else {
+                localStorage.removeItem(STORAGE_KEYS.GEMINI_API_KEY);
+            }
+
+            if (!steamId || !/^\d{17}$/.test(steamId)) {
+                steamSyncStatusBox.classList.remove('hidden');
+                steamSyncStatusBox.textContent = "Please enter a valid 17-digit SteamID64 first.";
+                return;
+            }
+
+            steamSyncStatusBox.classList.remove('hidden');
+            steamSyncStatusBox.textContent = "Syncing Steam profile & owned games...";
+            syncSteamLibraryBtn.disabled = true;
+
+            try {
+                await fetchSteamPlayerSummary(steamKey, steamId);
+
+                const ownedUrl = `https://proxy.cors.dev/https://api.steampowered.com/IPlayerService/GetOwnedGames/v0001/?key=${encodeURIComponent(steamKey)}&steamid=${encodeURIComponent(steamId)}&include_appinfo=1&include_played_free_games=1&format=json`;
+                const res = await fetch(ownedUrl);
+                if (!res.ok) throw new Error(`Steam API HTTP ${res.status}`);
+                const data = await res.json();
+                const games = data?.response?.games;
+
+                if (!Array.isArray(games) || games.length === 0) {
+                    throw new Error("No public games returned. Check that your Steam Game Details privacy is set to Public.");
+                }
+
+                const mapped = games
+                    .sort((a, b) => (b.playtime_forever || 0) - (a.playtime_forever || 0))
+                    .map((g, idx) => {
+                        const hrs = Math.max(1, Math.round((g.playtime_forever || 0) / 60));
+                        const recentHrs = Math.round(((g.playtime_2weeks || 0) / 60) * 10) / 10;
+                        return {
+                            id: `steam-${g.appid}`,
+                            appid: g.appid,
+                            title: g.name,
+                            hours: hrs,
+                            playtime2Weeks: recentHrs,
+                            lastPlayedTimestamp: g.rtime_last_played || 0,
+                            genre: "Steam Library",
+                            thumb: `https://steamcdn-a.akamaihd.net/steam/apps/${g.appid}/library_600x900.jpg`,
+                            palette: DEAL_AMBIENT_PALETTES[idx % DEAL_AMBIENT_PALETTES.length],
+                            note: `${hrs} hrs logged on Steam${recentHrs > 0 ? ` (${recentHrs} hrs in last 2 weeks)` : ''}.`
+                        };
+                    });
+
+                libraryGames = mapped;
+                localStorage.setItem(STORAGE_KEYS.SYNCED_LIBRARY, JSON.stringify(libraryGames));
+                localStorage.removeItem(STORAGE_KEYS.AI_MERCH_CACHE);
+                aiMerchItems = [];
+
+                activeLibIdx = 0;
+                steamSyncStatusBox.textContent = `Synced ${mapped.length} owned Steam games!`;
+                showToast(`Synced ${mapped.length} Steam games`);
+                closeSettingsModal();
+                switchTab('library');
+            } catch (err) {
+                steamSyncStatusBox.textContent = err.message || "Steam sync failed. Verify API key, SteamID64, and public profile settings.";
+            } finally {
+                syncSteamLibraryBtn.disabled = false;
+            }
+        });
+
+        spotlightInspectBtn.addEventListener('click', () => {
+            if (!currentSpotlightItem) return;
+            if (currentSpotlightItem.mode === "library") {
+                openLibraryStatsDrawer(currentSpotlightItem);
+            } else {
+                openDealDetailDrawer(currentSpotlightItem, currentSpotlightItem.mode);
+            }
+        });
+
+        spotlightActionBtn.addEventListener('click', () => {
+            if (!currentSpotlightItem) return;
+            if (currentSpotlightItem.mode === "library") {
+                const target = libraryGames.find(g => g.id === currentSpotlightItem.id);
+                if (target) {
+                    target.hours += 5;
+                    localStorage.setItem(STORAGE_KEYS.SYNCED_LIBRARY, JSON.stringify(libraryGames));
+                    renderLibrary();
+                    showToast(`+5 hrs logged for ${target.title}`);
+                }
+            } else if (currentSpotlightItem.mode === "merch") {
+                const q = encodeURIComponent(currentSpotlightItem.title + " merch");
+                window.open(`https://www.google.com/search?tbm=shop&q=${q}`, '_blank', 'noopener,noreferrer');
+            } else if (currentSpotlightItem.mode === "feed") {
+                feedSubWatchlistBtn.click();
+            } else {
+                addGameToWatchlist(currentSpotlightItem);
+            }
+        });
+
+        /**
+         * Utilities
+         */
+        window.showToast = function(msg) {
+            const toast = document.createElement('div');
+            toast.className = "glass-dock px-3.5 py-1.5 rounded-full text-xs font-bold text-white transition-all duration-300 opacity-0 -translate-y-2";
+            toast.textContent = msg;
+            document.getElementById('toastContainer').appendChild(toast);
+            requestAnimationFrame(() => toast.classList.remove('opacity-0', '-translate-y-2'));
+            setTimeout(() => {
+                toast.classList.add('opacity-0', '-translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 2200);
+        };
+
+        function escapeHtml(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        function decodeHtmlEntities(str) {
+            const txt = document.createElement('textarea');
+            txt.innerHTML = String(str ?? '');
+            return txt.value;
+        }
+
+        function stripHtml(html) {
+            const div = document.createElement('div');
+            div.innerHTML = String(html ?? '');
+            return (div.textContent || div.innerText || '').trim();
+        }
+
+        // Seed default Steam Web API key on first visit
+        if (!localStorage.getItem(STORAGE_KEYS.STEAM_API_KEY)) {
+            localStorage.setItem(STORAGE_KEYS.STEAM_API_KEY, DEFAULT_STEAM_API_KEY);
+        }
+
+        // Refresh Steam summary if SteamID64 is already saved
+        const savedSteamId = localStorage.getItem(STORAGE_KEYS.STEAM_ID_64);
+        if (savedSteamId) {
+            fetchSteamPlayerSummary(localStorage.getItem(STORAGE_KEYS.STEAM_API_KEY) || DEFAULT_STEAM_API_KEY, savedSteamId);
+        }
+
+        // Initial Boot
+        watchlistCountPill.textContent = watchlistItems.length;
+        renderForYou();
+        fetchCheapSharkDeals(20);
+    </script>
+</body>
+</html>
